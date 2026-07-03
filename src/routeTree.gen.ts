@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as ScheduleRouteImport } from './routes/schedule'
+import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as MaterialsRouteImport } from './routes/materials'
 import { Route as FinancialRouteImport } from './routes/financial'
 import { Route as IndexRouteImport } from './routes/index'
@@ -19,6 +20,11 @@ import { Route as StudentsIdRouteImport } from './routes/students.$id'
 const ScheduleRoute = ScheduleRouteImport.update({
   id: '/schedule',
   path: '/schedule',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReportsRoute = ReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MaterialsRoute = MaterialsRouteImport.update({
@@ -51,6 +57,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/financial': typeof FinancialRoute
   '/materials': typeof MaterialsRoute
+  '/reports': typeof ReportsRoute
   '/schedule': typeof ScheduleRoute
   '/students/$id': typeof StudentsIdRoute
   '/students/': typeof StudentsIndexRoute
@@ -59,6 +66,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/financial': typeof FinancialRoute
   '/materials': typeof MaterialsRoute
+  '/reports': typeof ReportsRoute
   '/schedule': typeof ScheduleRoute
   '/students/$id': typeof StudentsIdRoute
   '/students': typeof StudentsIndexRoute
@@ -68,6 +76,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/financial': typeof FinancialRoute
   '/materials': typeof MaterialsRoute
+  '/reports': typeof ReportsRoute
   '/schedule': typeof ScheduleRoute
   '/students/$id': typeof StudentsIdRoute
   '/students/': typeof StudentsIndexRoute
@@ -78,6 +87,7 @@ export interface FileRouteTypes {
     | '/'
     | '/financial'
     | '/materials'
+    | '/reports'
     | '/schedule'
     | '/students/$id'
     | '/students/'
@@ -86,6 +96,7 @@ export interface FileRouteTypes {
     | '/'
     | '/financial'
     | '/materials'
+    | '/reports'
     | '/schedule'
     | '/students/$id'
     | '/students'
@@ -94,6 +105,7 @@ export interface FileRouteTypes {
     | '/'
     | '/financial'
     | '/materials'
+    | '/reports'
     | '/schedule'
     | '/students/$id'
     | '/students/'
@@ -103,6 +115,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   FinancialRoute: typeof FinancialRoute
   MaterialsRoute: typeof MaterialsRoute
+  ReportsRoute: typeof ReportsRoute
   ScheduleRoute: typeof ScheduleRoute
   StudentsIdRoute: typeof StudentsIdRoute
   StudentsIndexRoute: typeof StudentsIndexRoute
@@ -115,6 +128,13 @@ declare module '@tanstack/react-router' {
       path: '/schedule'
       fullPath: '/schedule'
       preLoaderRoute: typeof ScheduleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reports': {
+      id: '/reports'
+      path: '/reports'
+      fullPath: '/reports'
+      preLoaderRoute: typeof ReportsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/materials': {
@@ -159,6 +179,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   FinancialRoute: FinancialRoute,
   MaterialsRoute: MaterialsRoute,
+  ReportsRoute: ReportsRoute,
   ScheduleRoute: ScheduleRoute,
   StudentsIdRoute: StudentsIdRoute,
   StudentsIndexRoute: StudentsIndexRoute,
