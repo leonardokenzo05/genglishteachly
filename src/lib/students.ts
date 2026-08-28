@@ -60,6 +60,15 @@ export type Lesson = {
   notes: string | null;
 };
 
+export type LessonInput = {
+  student_id: string;
+  start_time: string;
+  end_time: string;
+  duration_minutes: number;
+  status: LessonStatus;
+  notes: string | null;
+};
+
 export type Invoice = {
   id: string;
   student_id: string;
@@ -212,6 +221,45 @@ export async function updateStudent(id: string, input: StudentUpdateInput) {
 
 export async function setStudentActive(id: string, active: boolean) {
   const { error } = await supabase.from("students").update({ active }).eq("id", id);
+
+  if (error) throw error;
+}
+
+export async function listLessonsInRange(start: string, end: string) {
+  const { data, error } = await supabase
+    .from("lessons")
+    .select("id, student_id, start_time, end_time, duration_minutes, status, meet_link, notes")
+    .gte("start_time", start)
+    .lt("start_time", end)
+    .order("start_time", { ascending: true });
+
+  if (error) throw error;
+
+  return (data ?? []) as Lesson[];
+}
+
+export async function createLesson(input: LessonInput) {
+  const { data, error } = await supabase.from("lessons").insert(input).select("id").single();
+
+  if (error) throw error;
+
+  return data.id as string;
+}
+
+export async function updateLesson(id: string, input: LessonInput) {
+  const { error } = await supabase.from("lessons").update(input).eq("id", id);
+
+  if (error) throw error;
+}
+
+export async function updateLessonStatus(id: string, status: LessonStatus) {
+  const { error } = await supabase.from("lessons").update({ status }).eq("id", id);
+
+  if (error) throw error;
+}
+
+export async function deleteLesson(id: string) {
+  const { error } = await supabase.from("lessons").delete().eq("id", id);
 
   if (error) throw error;
 }
