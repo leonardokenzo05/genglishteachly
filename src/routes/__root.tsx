@@ -84,10 +84,18 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "GenGlish — Suite para professores de inglês" },
-      { name: "description", content: "Gerencie alunos, agenda, pagamentos e materiais em um só lugar. Menos planilhas, mais aulas." },
+      {
+        name: "description",
+        content:
+          "Gerencie alunos, agenda, pagamentos e materiais em um só lugar. Menos planilhas, mais aulas.",
+      },
       { name: "author", content: "GenGlish" },
       { property: "og:title", content: "GenGlish — Suite para professores de inglês" },
-      { property: "og:description", content: "Centralize alunos, agenda, financeiro e materiais em uma plataforma feita para professores particulares." },
+      {
+        property: "og:description",
+        content:
+          "Centralize alunos, agenda, financeiro e materiais em uma plataforma feita para professores particulares.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -96,7 +104,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
     ],
   }),
   shellComponent: RootShell,
@@ -166,12 +174,12 @@ function RootFrame() {
 }
 
 function AuthGate({ children }: { children: ReactNode }) {
-  const { loading, user } = useAuth();
+  const { loading, profileReady, user } = useAuth();
 
-  if (loading) {
+  if (loading || (user && !profileReady)) {
     return (
       <div className="grid min-h-screen place-items-center bg-background px-4 text-sm text-muted-foreground">
-        Carregando sessao...
+        {loading ? "Carregando sessao..." : "Preparando perfil do professor..."}
       </div>
     );
   }

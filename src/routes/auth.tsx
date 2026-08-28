@@ -75,10 +75,6 @@ function AuthPage() {
           <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
             Centralize alunos, agenda e financeiro com seguranca desde o inicio.
           </h1>
-          <p className="mt-4 max-w-lg text-sm leading-6 text-primary-foreground/78">
-            A primeira area do produto e focada no fluxo do professor. O acesso logado prepara
-            o app para dados reais, RLS e isolamento por professor no Supabase.
-          </p>
         </div>
       </section>
 

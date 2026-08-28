@@ -1,37 +1,164 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState, type FormEvent } from "react";
+import { Loader2, Plus, Search } from "lucide-react";
+import { toast } from "sonner";
+
 import { PageHeader } from "@/components/layout/PageHeader";
-import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { students } from "@/lib/mock-data";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
 import { formatBRL, initials } from "@/lib/format";
-import { Plus, Search } from "lucide-react";
+import { useAuth } from "@/lib/auth";
+import {
+  createStudent,
+  levelOptions,
+  listStudents,
+  paymentMethodLabels,
+  paymentMethodOptions,
+  type Level,
+  type PaymentMethod,
+  type StudentInput,
+} from "@/lib/students";
+
+const EMPTY_STUDENTS: Awaited<ReturnType<typeof listStudents>> = [];
 
 export const Route = createFileRoute("/students/")({
-  head: () => ({ meta: [{ title: "Alunos — GenGlish" }] }),
+  head: () => ({ meta: [{ title: "Alunos - GenGlish" }] }),
   component: StudentsList,
 });
 
 function StudentsList() {
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
   const [q, setQ] = useState("");
-  const filtered = students.filter((s) => s.name.toLowerCase().includes(q.toLowerCase()));
+  const [dialogOpen, setDialogOpen] = useState(false);
+
+  const studentsQuery = useQuery({
+    queryKey: ["students"],
+    queryFn: listStudents,
+  });
+
+  const students = studentsQuery.data ?? EMPTY_STUDENTS;
+  const filtered = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    if (!needle) return students;
+
+    return students.filter((student) =>
+      [student.name, student.email, student.phone, student.objective]
+        .filter(Boolean)
+        .some((value) => value!.toLowerCase().includes(needle)),
+    );
+  }, [q, students]);
+
+  const activeCount = students.filter((student) => student.active).length;
+
+  const createMutation = useMutation({
+    mutationFn: createStudent,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["students"] });
+      setDialogOpen(false);
+      toast.success("Aluno cadastrado.");
+    },
+    onError: (error) => {
+      const message =
+        error instanceof Error ? error.message : "Nao foi possivel cadastrar o aluno.";
+      toast.error(message);
+    },
+  });
+
+  function handleCreateStudent(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (!user) {
+      toast.error("Entre na conta do professor antes de cadastrar alunos.");
+      return;
+    }
+
+    const form = new FormData(event.currentTarget);
+    const payload: StudentInput = {
+      teacher_id: user.id,
+      name: getRequiredString(form, "name"),
+      email: getOptionalString(form, "email"),
+      phone: getRequiredString(form, "phone"),
+      cpf_cnpj: getOptionalString(form, "cpf_cnpj"),
+      birth_date: getOptionalString(form, "birth_date"),
+      language: getOptionalString(form, "language") ?? "English",
+      level: getRequiredString(form, "level") as Level,
+      objective: getOptionalString(form, "objective"),
+      lesson_price: Number(form.get("lesson_price")),
+      weekly_frequency: Number(form.get("weekly_frequency")),
+      payment_method: getRequiredString(form, "payment_method") as PaymentMethod,
+      due_day: Number(form.get("due_day")),
+      notes: getOptionalString(form, "notes"),
+    };
+
+    createMutation.mutate(payload);
+  }
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6 p-6">
       <PageHeader
         title="Alunos"
-        description={`${students.length} alunos cadastrados`}
-        actions={<Button><Plus className="h-4 w-4" />Novo aluno</Button>}
+        description={`${activeCount} ativos de ${students.length} cadastrados`}
+        actions={
+          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+            <DialogTrigger asChild>
+              <Button>
+                <Plus className="h-4 w-4" />
+                Novo aluno
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+              <DialogHeader>
+                <DialogTitle>Novo aluno</DialogTitle>
+                <DialogDescription>
+                  Cadastre os dados principais para agenda, financeiro e historico do aluno.
+                </DialogDescription>
+              </DialogHeader>
+              <StudentForm onSubmit={handleCreateStudent} submitting={createMutation.isPending} />
+            </DialogContent>
+          </Dialog>
+        }
       />
 
       <div className="flex items-center gap-2">
         <div className="relative max-w-sm flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input placeholder="Buscar aluno..." value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />
+          <Input
+            placeholder="Buscar aluno..."
+            value={q}
+            onChange={(event) => setQ(event.target.value)}
+            className="pl-9"
+          />
         </div>
       </div>
 
@@ -40,41 +167,209 @@ function StudentsList() {
           <TableHeader>
             <TableRow>
               <TableHead>Aluno</TableHead>
-              <TableHead>Nível</TableHead>
+              <TableHead>Nivel</TableHead>
               <TableHead>Objetivo</TableHead>
-              <TableHead>Frequência</TableHead>
+              <TableHead>Frequencia</TableHead>
               <TableHead className="text-right">Valor/aula</TableHead>
               <TableHead>Status</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filtered.map((s) => (
-              <TableRow key={s.id} className="cursor-pointer" onClick={() => {}}>
-                <TableCell>
-                  <Link to="/students/$id" params={{ id: s.id }} className="flex items-center gap-3">
-                    <Avatar className="h-9 w-9"><AvatarImage src={s.photo} /><AvatarFallback>{initials(s.name)}</AvatarFallback></Avatar>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">{s.name}</p>
-                      <p className="truncate text-xs text-muted-foreground">{s.email}</p>
-                    </div>
-                  </Link>
-                </TableCell>
-                <TableCell><Badge variant="secondary">{s.level}</Badge></TableCell>
-                <TableCell className="text-sm text-muted-foreground">{s.objective}</TableCell>
-                <TableCell className="text-sm">{s.weeklyFrequency}x/semana</TableCell>
-                <TableCell className="text-right text-sm font-medium">{formatBRL(s.lessonPrice)}</TableCell>
-                <TableCell>
-                  {s.active ? (
-                    <Badge className="bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/15 border-transparent">Ativo</Badge>
-                  ) : (
-                    <Badge variant="outline">Inativo</Badge>
-                  )}
+            {studentsQuery.isLoading && (
+              <TableRow>
+                <TableCell colSpan={6} className="h-24 text-center text-sm text-muted-foreground">
+                  Carregando alunos...
                 </TableCell>
               </TableRow>
-            ))}
+            )}
+
+            {studentsQuery.isError && (
+              <TableRow>
+                <TableCell colSpan={6} className="h-24 text-center text-sm text-destructive">
+                  Nao foi possivel carregar os alunos.
+                </TableCell>
+              </TableRow>
+            )}
+
+            {!studentsQuery.isLoading &&
+              !studentsQuery.isError &&
+              filtered.map((student) => (
+                <TableRow key={student.id}>
+                  <TableCell>
+                    <Link
+                      to="/students/$id"
+                      params={{ id: student.id }}
+                      className="flex items-center gap-3"
+                    >
+                      <Avatar className="h-9 w-9">
+                        <AvatarImage src={student.photo_url ?? undefined} />
+                        <AvatarFallback>{initials(student.name)}</AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">{student.name}</p>
+                        <p className="truncate text-xs text-muted-foreground">
+                          {student.email || student.phone}
+                        </p>
+                      </div>
+                    </Link>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="secondary">{student.level}</Badge>
+                  </TableCell>
+                  <TableCell className="max-w-xs truncate text-sm text-muted-foreground">
+                    {student.objective || "-"}
+                  </TableCell>
+                  <TableCell className="text-sm">{student.weekly_frequency}x/semana</TableCell>
+                  <TableCell className="text-right text-sm font-medium">
+                    {formatBRL(student.lesson_price)}
+                  </TableCell>
+                  <TableCell>
+                    {student.active ? (
+                      <Badge className="border-transparent bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/15">
+                        Ativo
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline">Inativo</Badge>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+
+            {!studentsQuery.isLoading && !studentsQuery.isError && filtered.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={6} className="h-24 text-center text-sm text-muted-foreground">
+                  Nenhum aluno encontrado.
+                </TableCell>
+              </TableRow>
+            )}
           </TableBody>
         </Table>
       </Card>
     </div>
   );
+}
+
+function StudentForm({
+  onSubmit,
+  submitting,
+}: {
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  submitting: boolean;
+}) {
+  return (
+    <form onSubmit={onSubmit} className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Nome" htmlFor="name">
+          <Input id="name" name="name" autoComplete="name" required />
+        </Field>
+        <Field label="Telefone" htmlFor="phone">
+          <Input id="phone" name="phone" autoComplete="tel" required />
+        </Field>
+        <Field label="Email" htmlFor="email">
+          <Input id="email" name="email" type="email" autoComplete="email" />
+        </Field>
+        <Field label="CPF/CNPJ" htmlFor="cpf_cnpj">
+          <Input id="cpf_cnpj" name="cpf_cnpj" />
+        </Field>
+        <Field label="Nascimento" htmlFor="birth_date">
+          <Input id="birth_date" name="birth_date" type="date" />
+        </Field>
+        <Field label="Idioma" htmlFor="language">
+          <Input id="language" name="language" defaultValue="English" required />
+        </Field>
+        <Field label="Nivel" htmlFor="level">
+          <Select name="level" defaultValue="A1" required>
+            <SelectTrigger id="level">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {levelOptions.map((level) => (
+                <SelectItem key={level} value={level}>
+                  {level}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field label="Forma de pagamento" htmlFor="payment_method">
+          <Select name="payment_method" defaultValue="pix" required>
+            <SelectTrigger id="payment_method">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {paymentMethodOptions.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field label="Valor por aula" htmlFor="lesson_price">
+          <Input id="lesson_price" name="lesson_price" type="number" min="0" step="0.01" required />
+        </Field>
+        <Field label="Frequencia semanal" htmlFor="weekly_frequency">
+          <Input
+            id="weekly_frequency"
+            name="weekly_frequency"
+            type="number"
+            min="1"
+            defaultValue="1"
+            required
+          />
+        </Field>
+        <Field label="Dia de vencimento" htmlFor="due_day">
+          <Input
+            id="due_day"
+            name="due_day"
+            type="number"
+            min="1"
+            max="31"
+            defaultValue="10"
+            required
+          />
+        </Field>
+      </div>
+
+      <Field label="Objetivo" htmlFor="objective">
+        <Textarea id="objective" name="objective" rows={3} />
+      </Field>
+      <Field label="Observacoes" htmlFor="notes">
+        <Textarea id="notes" name="notes" rows={3} />
+      </Field>
+
+      <DialogFooter>
+        <Button type="submit" disabled={submitting}>
+          {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+          Cadastrar aluno
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+function Field({
+  label,
+  htmlFor,
+  children,
+}: {
+  label: string;
+  htmlFor: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={htmlFor}>{label}</Label>
+      {children}
+    </div>
+  );
+}
+
+function getRequiredString(form: FormData, field: string) {
+  return String(form.get(field) ?? "").trim();
+}
+
+function getOptionalString(form: FormData, field: string) {
+  const value = getRequiredString(form, field);
+  return value.length > 0 ? value : null;
 }

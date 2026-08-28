@@ -1,0 +1,325 @@
+import { supabase } from "@/lib/supabase";
+
+export type Level = "A1" | "A2" | "B1" | "B2" | "C1" | "C2";
+export type PaymentMethod = "pix" | "credit_card" | "cash" | "bank_transfer" | "boleto";
+export type LessonStatus = "scheduled" | "completed" | "canceled" | "makeup" | "absence";
+export type InvoiceStatus = "pending" | "paid" | "partial" | "overdue" | "canceled";
+export type MaterialType = "pdf" | "docx" | "slides" | "video" | "link";
+export type MakeupStatus = "pending" | "completed" | "canceled";
+
+export type Student = {
+  id: string;
+  teacher_id: string;
+  name: string;
+  email: string | null;
+  phone: string;
+  cpf_cnpj: string | null;
+  photo_url: string | null;
+  birth_date: string | null;
+  language: string;
+  level: Level;
+  objective: string | null;
+  lesson_price: number;
+  weekly_frequency: number;
+  payment_method: PaymentMethod;
+  due_day: number;
+  notes: string | null;
+  active: boolean;
+  joined_at: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type StudentInput = {
+  teacher_id: string;
+  name: string;
+  email: string | null;
+  phone: string;
+  cpf_cnpj: string | null;
+  birth_date: string | null;
+  language: string;
+  level: Level;
+  objective: string | null;
+  lesson_price: number;
+  weekly_frequency: number;
+  payment_method: PaymentMethod;
+  due_day: number;
+  notes: string | null;
+};
+
+export type StudentUpdateInput = Omit<StudentInput, "teacher_id">;
+
+export type Lesson = {
+  id: string;
+  student_id: string;
+  start_time: string;
+  end_time: string;
+  duration_minutes: number;
+  status: LessonStatus;
+  meet_link: string | null;
+  notes: string | null;
+};
+
+export type Invoice = {
+  id: string;
+  student_id: string;
+  billing_period: string;
+  amount_original: number;
+  amount_paid: number;
+  discount: number;
+  interest: number;
+  fine: number;
+  status: InvoiceStatus;
+  due_date: string;
+  payment_date: string | null;
+  payment_method: PaymentMethod | null;
+  notes: string | null;
+};
+
+export type Payment = {
+  id: string;
+  invoice_id: string;
+  amount: number;
+  payment_method: PaymentMethod;
+  payment_date: string;
+  receipt_file_path: string | null;
+  notes: string | null;
+  created_at: string;
+};
+
+export type PaymentInput = {
+  invoice_id: string;
+  amount: number;
+  payment_method: PaymentMethod;
+  payment_date: string;
+  notes: string | null;
+};
+
+export type MakeupLesson = {
+  id: string;
+  student_id: string;
+  original_date: string;
+  scheduled_date: string | null;
+  status: MakeupStatus;
+  reason: string | null;
+};
+
+export type StudentMaterialShare = {
+  material_id: string;
+  materials: {
+    id: string;
+    title: string;
+    description: string | null;
+    category: string;
+    type: MaterialType;
+    tags: string[] | null;
+    size_bytes: number | null;
+    file_path: string | null;
+    external_url: string | null;
+  } | null;
+};
+
+export const levelOptions: Level[] = ["A1", "A2", "B1", "B2", "C1", "C2"];
+
+export const paymentMethodOptions: { value: PaymentMethod; label: string }[] = [
+  { value: "pix", label: "Pix" },
+  { value: "credit_card", label: "Cartao" },
+  { value: "cash", label: "Dinheiro" },
+  { value: "bank_transfer", label: "Transferencia" },
+  { value: "boleto", label: "Boleto" },
+];
+
+export const paymentMethodLabels = Object.fromEntries(
+  paymentMethodOptions.map((option) => [option.value, option.label]),
+) as Record<PaymentMethod, string>;
+
+export const lessonStatusLabels: Record<LessonStatus, string> = {
+  scheduled: "Agendada",
+  completed: "Concluida",
+  canceled: "Cancelada",
+  makeup: "Reposicao",
+  absence: "Falta",
+};
+
+export const invoiceStatusLabels: Record<InvoiceStatus, string> = {
+  pending: "Pendente",
+  paid: "Pago",
+  partial: "Parcial",
+  overdue: "Atrasado",
+  canceled: "Cancelado",
+};
+
+export const materialTypeLabels: Record<MaterialType, string> = {
+  pdf: "PDF",
+  docx: "DOCX",
+  slides: "Slides",
+  video: "Video",
+  link: "Link",
+};
+
+export const makeupStatusLabels: Record<MakeupStatus, string> = {
+  pending: "Pendente",
+  completed: "Realizada",
+  canceled: "Cancelada",
+};
+
+export async function listStudents() {
+  const { data, error } = await supabase
+    .from("students")
+    .select("*")
+    .order("name", { ascending: true });
+
+  if (error) throw error;
+
+  return (data ?? []) as Student[];
+}
+
+export async function getStudentById(id: string) {
+  const { data, error } = await supabase.from("students").select("*").eq("id", id).maybeSingle();
+
+  if (error) throw error;
+
+  return data as Student | null;
+}
+
+export async function getStudentProfileData(id: string) {
+  const [student, lessons, invoices, makeups, materialShares] = await Promise.all([
+    getStudentById(id),
+    listStudentLessons(id),
+    listStudentInvoices(id),
+    listStudentMakeups(id),
+    listStudentMaterials(id),
+  ]);
+  const payments =
+    invoices.length > 0 ? await listInvoicePayments(invoices.map((invoice) => invoice.id)) : [];
+
+  return { student, lessons, invoices, payments, makeups, materialShares };
+}
+
+export async function createStudent(input: StudentInput) {
+  const { data, error } = await supabase.from("students").insert(input).select("id").single();
+
+  if (error) throw error;
+
+  return data.id as string;
+}
+
+export async function updateStudent(id: string, input: StudentUpdateInput) {
+  const { error } = await supabase.from("students").update(input).eq("id", id);
+
+  if (error) throw error;
+}
+
+export async function setStudentActive(id: string, active: boolean) {
+  const { error } = await supabase.from("students").update({ active }).eq("id", id);
+
+  if (error) throw error;
+}
+
+export async function createMonthlyInvoiceForStudent(student: Student, date = new Date()) {
+  const invoiceDate = date instanceof Date ? date : new Date();
+  const billingPeriod = formatBillingPeriod(invoiceDate);
+  const dueDate = buildDueDate(invoiceDate, student.due_day);
+  const amountOriginal = student.lesson_price * student.weekly_frequency * 4;
+
+  const { data, error } = await supabase
+    .from("invoices")
+    .insert({
+      student_id: student.id,
+      billing_period: billingPeriod,
+      amount_original: amountOriginal,
+      status: "pending",
+      due_date: dueDate,
+      payment_method: student.payment_method,
+    })
+    .select("id")
+    .single();
+
+  if (error) throw error;
+
+  return data.id as string;
+}
+
+export async function createInvoicePayment(input: PaymentInput) {
+  const { data, error } = await supabase.from("payments").insert(input).select("id").single();
+
+  if (error) throw error;
+
+  return data.id as string;
+}
+
+async function listStudentLessons(studentId: string) {
+  const { data, error } = await supabase
+    .from("lessons")
+    .select("id, student_id, start_time, end_time, duration_minutes, status, meet_link, notes")
+    .eq("student_id", studentId)
+    .order("start_time", { ascending: true });
+
+  if (error) throw error;
+
+  return (data ?? []) as Lesson[];
+}
+
+async function listStudentInvoices(studentId: string) {
+  const { data, error } = await supabase
+    .from("invoices")
+    .select("*")
+    .eq("student_id", studentId)
+    .order("due_date", { ascending: false });
+
+  if (error) throw error;
+
+  return (data ?? []) as Invoice[];
+}
+
+async function listInvoicePayments(invoiceIds: string[]) {
+  const { data, error } = await supabase
+    .from("payments")
+    .select("*")
+    .in("invoice_id", invoiceIds)
+    .order("payment_date", { ascending: false });
+
+  if (error) throw error;
+
+  return (data ?? []) as Payment[];
+}
+
+async function listStudentMakeups(studentId: string) {
+  const { data, error } = await supabase
+    .from("makeup_lessons")
+    .select("id, student_id, original_date, scheduled_date, status, reason")
+    .eq("student_id", studentId)
+    .order("original_date", { ascending: false });
+
+  if (error) throw error;
+
+  return (data ?? []) as MakeupLesson[];
+}
+
+async function listStudentMaterials(studentId: string) {
+  const { data, error } = await supabase
+    .from("student_materials")
+    .select(
+      "material_id, materials(id, title, description, category, type, tags, size_bytes, file_path, external_url)",
+    )
+    .eq("student_id", studentId);
+
+  if (error) throw error;
+
+  return (data ?? []) as StudentMaterialShare[];
+}
+
+function formatBillingPeriod(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  return `${year}-${month}`;
+}
+
+function buildDueDate(date: Date, dueDay: number) {
+  const year = date.getFullYear();
+  const month = date.getMonth();
+  const lastDayOfMonth = new Date(year, month + 1, 0).getDate();
+  const safeDay = Math.min(dueDay, lastDayOfMonth);
+
+  return `${year}-${String(month + 1).padStart(2, "0")}-${String(safeDay).padStart(2, "0")}`;
+}
