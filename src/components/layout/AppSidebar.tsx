@@ -1,4 +1,4 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   LayoutDashboard,
   Users,
@@ -9,6 +9,7 @@ import {
   Receipt,
   Settings,
   GraduationCap,
+  LogOut,
 } from "lucide-react";
 import {
   Sidebar,
@@ -24,6 +25,9 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/lib/auth";
+import { initials } from "@/lib/format";
 
 const nav = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
@@ -38,10 +42,23 @@ const nav = [
 
 export function AppSidebar() {
   const { state } = useSidebar();
+  const { user, signOut } = useAuth();
+  const navigate = useNavigate();
   const collapsed = state === "collapsed";
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const isActive = (url: string) =>
     url === "/" ? pathname === "/" : pathname.startsWith(url);
+  const displayName =
+    getStringMetadata(user, "full_name") ||
+    getStringMetadata(user, "name") ||
+    user?.email?.split("@")[0] ||
+    "Professor";
+  const avatarUrl = getStringMetadata(user, "avatar_url");
+
+  async function handleSignOut() {
+    await signOut();
+    void navigate({ to: "/auth" });
+  }
 
   return (
     <Sidebar collapsible="icon">
@@ -80,17 +97,34 @@ export function AppSidebar() {
       <SidebarFooter className="border-t border-sidebar-border">
         <div className="flex items-center gap-2 px-2 py-2">
           <Avatar className="h-8 w-8">
-            <AvatarImage src="https://i.pravatar.cc/150?img=57" />
-            <AvatarFallback>PR</AvatarFallback>
+            {avatarUrl && <AvatarImage src={avatarUrl} />}
+            <AvatarFallback>{initials(displayName) || "PR"}</AvatarFallback>
           </Avatar>
           {!collapsed && (
             <div className="flex min-w-0 flex-col leading-tight">
-              <span className="truncate text-sm font-medium">Prof. Rafael</span>
-              <span className="truncate text-[11px] text-muted-foreground">rafael@genglish.io</span>
+              <span className="truncate text-sm font-medium">{displayName}</span>
+              <span className="truncate text-[11px] text-muted-foreground">{user?.email}</span>
             </div>
           )}
+          <Button
+            variant="ghost"
+            size="icon"
+            className="ml-auto h-8 w-8"
+            onClick={handleSignOut}
+            title="Sair"
+          >
+            <LogOut className="h-4 w-4" />
+          </Button>
         </div>
       </SidebarFooter>
     </Sidebar>
   );
+}
+
+function getStringMetadata(
+  user: ReturnType<typeof useAuth>["user"],
+  key: string,
+) {
+  const value = user?.user_metadata?.[key];
+  return typeof value === "string" ? value : undefined;
 }

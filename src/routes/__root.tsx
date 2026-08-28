@@ -4,6 +4,8 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
+  Navigate,
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
@@ -14,6 +16,7 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { Toaster } from "@/components/ui/sonner";
+import { AuthProvider, useAuth } from "@/lib/auth";
 
 function NotFoundComponent() {
   return (
@@ -121,6 +124,23 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <RootFrame />
+        <Toaster />
+      </AuthProvider>
+    </QueryClientProvider>
+  );
+}
+
+function RootFrame() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+
+  if (pathname === "/auth") {
+    return <Outlet />;
+  }
+
+  return (
+    <AuthGate>
       <SidebarProvider>
         <div className="flex min-h-screen w-full bg-background">
           <AppSidebar />
@@ -128,7 +148,11 @@ function RootComponent() {
             <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background/80 px-4 backdrop-blur">
               <SidebarTrigger />
               <div className="ml-auto text-xs text-muted-foreground">
-                {new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" })}
+                {new Date().toLocaleDateString("pt-BR", {
+                  weekday: "long",
+                  day: "2-digit",
+                  month: "long",
+                })}
               </div>
             </header>
             <main className="flex-1 overflow-x-hidden">
@@ -136,8 +160,25 @@ function RootComponent() {
             </main>
           </div>
         </div>
-        <Toaster />
       </SidebarProvider>
-    </QueryClientProvider>
+    </AuthGate>
   );
+}
+
+function AuthGate({ children }: { children: ReactNode }) {
+  const { loading, user } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-background px-4 text-sm text-muted-foreground">
+        Carregando sessao...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/auth" replace />;
+  }
+
+  return children;
 }
