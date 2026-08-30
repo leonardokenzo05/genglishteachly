@@ -1,105 +1,260 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertCircle, Loader2, Save, UserCog } from "lucide-react";
+import { type FormEvent, type ReactNode } from "react";
+import { toast } from "sonner";
+
 import { PageHeader } from "@/components/layout/PageHeader";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
-import { Calendar, Video, HardDrive, MessageCircle, Mail } from "lucide-react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useAuth } from "@/lib/auth";
+import { initials } from "@/lib/format";
+import {
+  getTeacherProfile,
+  updateTeacherProfile,
+  type TeacherProfile,
+  type TeacherProfileUpdate,
+} from "@/lib/teachers";
 
 export const Route = createFileRoute("/settings")({
-  head: () => ({ meta: [{ title: "Configurações — GenGlish" }] }),
+  head: () => ({ meta: [{ title: "Configuracoes - GenGlish" }] }),
   component: Settings,
 });
 
-const integrations = [
-  { name: "Google Calendar", desc: "Sincronize sua agenda com o Google", icon: Calendar },
-  { name: "Google Meet", desc: "Crie links de reunião automaticamente", icon: Video },
-  { name: "Google Drive", desc: "Armazene materiais no Drive", icon: HardDrive },
-  { name: "WhatsApp", desc: "Envie lembretes de aula por WhatsApp", icon: MessageCircle },
-  { name: "Email", desc: "Notificações e recibos por email", icon: Mail },
+const timezoneOptions = [
+  { value: "America/Sao_Paulo", label: "America/Sao_Paulo (GMT-3)" },
+  { value: "America/Manaus", label: "America/Manaus (GMT-4)" },
+  { value: "America/Fortaleza", label: "America/Fortaleza (GMT-3)" },
+  { value: "America/New_York", label: "America/New_York" },
+  { value: "Europe/London", label: "Europe/London" },
+];
+
+const currencyOptions = [
+  { value: "BRL", label: "BRL - Real brasileiro" },
+  { value: "USD", label: "USD - Dolar americano" },
+  { value: "EUR", label: "EUR - Euro" },
 ];
 
 function Settings() {
-  return (
-    <div className="p-6 space-y-6">
-      <PageHeader title="Configurações" description="Preferências, perfil e integrações" />
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader><CardTitle className="text-base">Perfil do professor</CardTitle></CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center gap-4">
-              <Avatar className="h-16 w-16"><AvatarImage src="https://i.pravatar.cc/150?img=57" /><AvatarFallback>PR</AvatarFallback></Avatar>
-              <Button variant="outline">Alterar foto</Button>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Nome" defaultValue="Rafael Almeida" />
-              <Field label="Email" defaultValue="rafael@genglish.io" />
-              <Field label="Telefone" defaultValue="(11) 99123-4567" />
-              <Field label="Fuso horário" defaultValue="America/Sao_Paulo (GMT-3)" />
-              <Field label="Moeda" defaultValue="BRL — Real brasileiro" />
-              <Field label="Idioma da interface" defaultValue="Português" />
-            </div>
-            <Button>Salvar alterações</Button>
-          </CardContent>
-        </Card>
+  const profileQuery = useQuery({
+    queryKey: ["teacher-profile", user?.id],
+    queryFn: () => getTeacherProfile(user!.id),
+    enabled: Boolean(user),
+  });
 
+  const updateMutation = useMutation({
+    mutationFn: (input: TeacherProfileUpdate) => updateTeacherProfile(user!.id, input),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["teacher-profile", user?.id] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+      ]);
+      toast.success("Perfil atualizado.");
+    },
+    onError: (error) => {
+      const message = error instanceof Error ? error.message : "Nao foi possivel salvar o perfil.";
+      toast.error(message);
+    },
+  });
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const form = new FormData(event.currentTarget);
+    updateMutation.mutate({
+      name: getRequiredString(form, "name"),
+      phone: getOptionalString(form, "phone"),
+      timezone: getRequiredString(form, "timezone"),
+      currency: getRequiredString(form, "currency"),
+      language: "pt-BR",
+      avatar_url: getOptionalString(form, "avatar_url"),
+    });
+  }
+
+  if (profileQuery.isLoading) {
+    return (
+      <div className="grid min-h-[320px] place-items-center p-6 text-sm text-muted-foreground">
+        <span className="inline-flex items-center gap-2">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Carregando configuracoes...
+        </span>
+      </div>
+    );
+  }
+
+  if (profileQuery.isError || !profileQuery.data) {
+    return (
+      <div className="space-y-6 p-6">
+        <PageHeader title="Configuracoes" description="Nao foi possivel carregar seu perfil." />
         <Card>
-          <CardHeader><CardTitle className="text-base">Aparência</CardTitle></CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium">Modo escuro</p>
-                <p className="text-xs text-muted-foreground">Em breve</p>
-              </div>
-              <Switch disabled />
-            </div>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium">Notificações</p>
-                <p className="text-xs text-muted-foreground">Lembretes de aulas</p>
-              </div>
-              <Switch defaultChecked />
-            </div>
+          <CardContent className="flex items-center gap-2 py-8 text-sm text-destructive">
+            <AlertCircle className="h-4 w-4" />
+            Verifique a conexao com o Supabase e as permissoes RLS.
           </CardContent>
         </Card>
       </div>
+    );
+  }
+
+  return (
+    <SettingsForm
+      profile={profileQuery.data}
+      onSubmit={handleSubmit}
+      saving={updateMutation.isPending}
+    />
+  );
+}
+
+function SettingsForm({
+  profile,
+  onSubmit,
+  saving,
+}: {
+  profile: TeacherProfile;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  saving: boolean;
+}) {
+  const avatarPreview = profile.avatar_url ?? undefined;
+
+  return (
+    <form className="space-y-6 p-6" onSubmit={onSubmit}>
+      <PageHeader
+        title="Configuracoes"
+        description="Perfil do professor e preferencias principais"
+        actions={
+          <Button type="submit" disabled={saving}>
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            Salvar alteracoes
+          </Button>
+        }
+      />
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Integrações</CardTitle>
-          <CardDescription>Conecte suas ferramentas favoritas</CardDescription>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <UserCog className="h-4 w-4" />
+            Perfil do professor
+          </CardTitle>
+          <CardDescription>
+            Dados usados nas areas internas, recibos e identificacao da conta.
+          </CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-3 md:grid-cols-2">
-          {integrations.map((i) => (
-            <div key={i.name} className="flex items-center gap-3 rounded-lg border border-border p-4">
-              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-muted">
-                <i.icon className="h-5 w-5 text-muted-foreground" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <p className="text-sm font-medium">{i.name}</p>
-                  <Badge variant="outline" className="text-[10px]">Em breve</Badge>
-                </div>
-                <p className="truncate text-xs text-muted-foreground">{i.desc}</p>
-              </div>
-              <Button variant="outline" size="sm" disabled>Conectar</Button>
-            </div>
-          ))}
+        <CardContent className="space-y-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+            <Avatar className="h-20 w-20">
+              <AvatarImage src={avatarPreview} />
+              <AvatarFallback>{initials(profile.name) || "PR"}</AvatarFallback>
+            </Avatar>
+            <Field className="w-full max-w-xl" label="URL da foto" htmlFor="avatar_url">
+              <Input
+                id="avatar_url"
+                name="avatar_url"
+                type="url"
+                defaultValue={profile.avatar_url ?? ""}
+                placeholder="https://..."
+              />
+            </Field>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Nome" htmlFor="name">
+              <Input
+                id="name"
+                name="name"
+                defaultValue={profile.name}
+                autoComplete="name"
+                required
+              />
+            </Field>
+            <Field label="Email" htmlFor="email">
+              <Input id="email" value={profile.email} readOnly className="bg-muted/60" />
+            </Field>
+            <Field label="Telefone" htmlFor="phone">
+              <Input
+                id="phone"
+                name="phone"
+                defaultValue={profile.phone ?? ""}
+                autoComplete="tel"
+                placeholder="(11) 99999-9999"
+              />
+            </Field>
+            <Field label="Fuso horario" htmlFor="timezone">
+              <Select name="timezone" defaultValue={profile.timezone || "America/Sao_Paulo"}>
+                <SelectTrigger id="timezone">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {timezoneOptions.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field label="Moeda" htmlFor="currency">
+              <Select name="currency" defaultValue={profile.currency || "BRL"}>
+                <SelectTrigger id="currency">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {currencyOptions.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field label="Idioma da interface" htmlFor="language">
+              <Input id="language" value="Portugues" readOnly className="bg-muted/60" />
+            </Field>
+          </div>
         </CardContent>
       </Card>
+    </form>
+  );
+}
+
+function Field({
+  label,
+  htmlFor,
+  className,
+  children,
+}: {
+  label: string;
+  htmlFor: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={["space-y-1.5", className].filter(Boolean).join(" ")}>
+      <Label className="text-xs" htmlFor={htmlFor}>
+        {label}
+      </Label>
+      {children}
     </div>
   );
 }
 
-function Field({ label, defaultValue }: { label: string; defaultValue: string }) {
-  return (
-    <div className="space-y-1.5">
-      <Label className="text-xs">{label}</Label>
-      <Input defaultValue={defaultValue} />
-    </div>
-  );
+function getRequiredString(form: FormData, field: string) {
+  return String(form.get(field) ?? "").trim();
+}
+
+function getOptionalString(form: FormData, field: string) {
+  const value = getRequiredString(form, field);
+  return value || null;
 }

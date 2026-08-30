@@ -1,6 +1,6 @@
 import { supabase } from "@/lib/supabase";
+import { ensureTeacherProfile } from "@/lib/teachers";
 import type { MaterialType } from "@/lib/students";
-import type { User } from "@supabase/supabase-js";
 
 export type MaterialFolder = {
   id: string;
@@ -164,28 +164,4 @@ async function getCurrentUser() {
   if (!user) throw new Error("Sessao expirada. Entre novamente para continuar.");
 
   return user;
-}
-
-async function ensureTeacherProfile(user: User) {
-  const name =
-    getStringMetadata(user, "full_name") ||
-    getStringMetadata(user, "name") ||
-    user.email?.split("@")[0] ||
-    "Professor";
-
-  const { error } = await supabase.from("teachers").upsert(
-    {
-      id: user.id,
-      name,
-      email: user.email ?? "",
-    },
-    { onConflict: "id" },
-  );
-
-  if (error) throw error;
-}
-
-function getStringMetadata(user: User, key: string) {
-  const value = user.user_metadata?.[key];
-  return typeof value === "string" ? value : undefined;
 }

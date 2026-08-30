@@ -1,4 +1,5 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import {
   LayoutDashboard,
   Users,
@@ -28,6 +29,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import { initials } from "@/lib/format";
+import { getTeacherProfile } from "@/lib/teachers";
 
 const nav = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
@@ -43,17 +45,23 @@ const nav = [
 export function AppSidebar() {
   const { state } = useSidebar();
   const { user, signOut } = useAuth();
+  const profileQuery = useQuery({
+    queryKey: ["teacher-profile", user?.id],
+    queryFn: () => getTeacherProfile(user!.id),
+    enabled: Boolean(user),
+  });
   const navigate = useNavigate();
   const collapsed = state === "collapsed";
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const isActive = (url: string) =>
-    url === "/" ? pathname === "/" : pathname.startsWith(url);
-  const displayName =
+  const isActive = (url: string) => (url === "/" ? pathname === "/" : pathname.startsWith(url));
+  const authDisplayName =
     getStringMetadata(user, "full_name") ||
     getStringMetadata(user, "name") ||
     user?.email?.split("@")[0] ||
     "Professor";
-  const avatarUrl = getStringMetadata(user, "avatar_url");
+  const displayName = profileQuery.data?.name || authDisplayName;
+  const displayEmail = profileQuery.data?.email || user?.email;
+  const avatarUrl = profileQuery.data?.avatar_url || getStringMetadata(user, "avatar_url");
 
   async function handleSignOut() {
     await signOut();
@@ -103,7 +111,7 @@ export function AppSidebar() {
           {!collapsed && (
             <div className="flex min-w-0 flex-col leading-tight">
               <span className="truncate text-sm font-medium">{displayName}</span>
-              <span className="truncate text-[11px] text-muted-foreground">{user?.email}</span>
+              <span className="truncate text-[11px] text-muted-foreground">{displayEmail}</span>
             </div>
           )}
           <Button
@@ -121,10 +129,7 @@ export function AppSidebar() {
   );
 }
 
-function getStringMetadata(
-  user: ReturnType<typeof useAuth>["user"],
-  key: string,
-) {
+function getStringMetadata(user: ReturnType<typeof useAuth>["user"], key: string) {
   const value = user?.user_metadata?.[key];
   return typeof value === "string" ? value : undefined;
 }

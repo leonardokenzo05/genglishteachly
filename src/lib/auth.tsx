@@ -10,6 +10,7 @@ import {
 import type { Session, User } from "@supabase/supabase-js";
 
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import { ensureTeacherProfile } from "@/lib/teachers";
 
 type AuthContextValue = {
   session: Session | null;
@@ -28,26 +29,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [profileReady, setProfileReady] = useState(false);
 
-  const ensureTeacherProfile = useCallback(async (user: User) => {
-    const name =
-      getStringMetadata(user, "full_name") ||
-      getStringMetadata(user, "name") ||
-      user.email?.split("@")[0] ||
-      "Professor";
-
-    const { error } = await supabase.from("teachers").upsert(
-      {
-        id: user.id,
-        name,
-        email: user.email ?? "",
-      },
-      { onConflict: "id" },
-    );
-
-    if (error) {
-      throw error;
-    }
-  }, []);
+  const syncTeacherProfile = useCallback((user: User) => ensureTeacherProfile(user), []);
 
   useEffect(() => {
     let active = true;
@@ -90,7 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       setProfileReady(false);
       try {
-        await ensureTeacherProfile(session.user);
+        await syncTeacherProfile(session.user);
         if (active) {
           setProfileReady(true);
         }
@@ -107,7 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [ensureTeacherProfile, session]);
+  }, [syncTeacherProfile, session]);
 
   const signIn = useCallback(async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({
@@ -120,21 +102,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const signUp = useCallback(async ({ name, email, password }: AuthContextValue["signUp"] extends (params: infer P) => Promise<void> ? P : never) => {
-    const { error } = await supabase.auth.signUp({
+  const signUp = useCallback(
+    async ({
+      name,
       email,
       password,
-      options: {
-        data: {
-          full_name: name,
+    }: AuthContextValue["signUp"] extends (params: infer P) => Promise<void> ? P : never) => {
+      const { error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            full_name: name,
+          },
         },
-      },
-    });
+      });
 
-    if (error) {
-      throw error;
-    }
-  }, []);
+      if (error) {
+        throw error;
+      }
+    },
+    [],
+  );
 
   const signOut = useCallback(async () => {
     const { error } = await supabase.auth.signOut();
@@ -168,9 +157,4 @@ export function useAuth() {
   }
 
   return context;
-}
-
-function getStringMetadata(user: User, key: string) {
-  const value = user.user_metadata?.[key];
-  return typeof value === "string" ? value : undefined;
 }
