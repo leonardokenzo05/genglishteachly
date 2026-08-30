@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Loader2, Save, UserCog } from "lucide-react";
+import { AlertCircle, Loader2, Save, Upload, UserCog } from "lucide-react";
 import { type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -80,7 +80,7 @@ function Settings() {
       timezone: getRequiredString(form, "timezone"),
       currency: getRequiredString(form, "currency"),
       language: "pt-BR",
-      avatar_url: getOptionalString(form, "avatar_url"),
+      avatar_file: getOptionalFile(form, "avatar_file"),
     });
   }
 
@@ -127,7 +127,7 @@ function SettingsForm({
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   saving: boolean;
 }) {
-  const avatarPreview = profile.avatar_url ?? undefined;
+  const avatarPreview = profile.avatar_display_url ?? undefined;
 
   return (
     <form className="space-y-6 p-6" onSubmit={onSubmit}>
@@ -158,15 +158,16 @@ function SettingsForm({
               <AvatarImage src={avatarPreview} />
               <AvatarFallback>{initials(profile.name) || "PR"}</AvatarFallback>
             </Avatar>
-            <Field className="w-full max-w-xl" label="URL da foto" htmlFor="avatar_url">
+            <Field className="w-full max-w-xl" label="Foto do professor" htmlFor="avatar_file">
               <Input
-                id="avatar_url"
-                name="avatar_url"
-                type="url"
-                defaultValue={profile.avatar_url ?? ""}
-                placeholder="https://..."
+                id="avatar_file"
+                name="avatar_file"
+                type="file"
+                accept="image/*"
+                className="cursor-pointer"
               />
             </Field>
+            <Upload className="hidden h-4 w-4 text-muted-foreground sm:block" />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -257,4 +258,9 @@ function getRequiredString(form: FormData, field: string) {
 function getOptionalString(form: FormData, field: string) {
   const value = getRequiredString(form, field);
   return value || null;
+}
+
+function getOptionalFile(form: FormData, field: string) {
+  const value = form.get(field);
+  return value instanceof File && value.size > 0 ? value : null;
 }

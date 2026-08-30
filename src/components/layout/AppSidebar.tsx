@@ -61,7 +61,7 @@ export function AppSidebar() {
     "Professor";
   const displayName = profileQuery.data?.name || authDisplayName;
   const displayEmail = profileQuery.data?.email || user?.email;
-  const avatarUrl = profileQuery.data?.avatar_url || getStringMetadata(user, "avatar_url");
+  const avatarUrl = profileQuery.data?.avatar_display_url || getStringMetadata(user, "avatar_url");
 
   async function handleSignOut() {
     await signOut();

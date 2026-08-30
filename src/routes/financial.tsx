@@ -495,7 +495,7 @@ function InvoiceRow({
         {student ? (
           <Link to="/students/$id" params={{ id: student.id }} className="flex items-center gap-3">
             <Avatar className="h-9 w-9">
-              <AvatarImage src={student.photo_url ?? undefined} />
+              <AvatarImage src={student.photo_display_url ?? undefined} />
               <AvatarFallback>{initials(student.name)}</AvatarFallback>
             </Avatar>
             <div className="min-w-0">

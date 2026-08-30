@@ -110,6 +110,7 @@ function StudentsList() {
       email: getOptionalString(form, "email"),
       phone: getRequiredString(form, "phone"),
       cpf_cnpj: getOptionalString(form, "cpf_cnpj"),
+      photo_file: getOptionalFile(form, "photo_file"),
       birth_date: getOptionalString(form, "birth_date"),
       language: getOptionalString(form, "language") ?? "English",
       level: getRequiredString(form, "level") as Level,
@@ -202,7 +203,7 @@ function StudentsList() {
                       className="flex items-center gap-3"
                     >
                       <Avatar className="h-9 w-9">
-                        <AvatarImage src={student.photo_url ?? undefined} />
+                        <AvatarImage src={student.photo_display_url ?? undefined} />
                         <AvatarFallback>{initials(student.name)}</AvatarFallback>
                       </Avatar>
                       <div className="min-w-0">
@@ -259,6 +260,9 @@ function StudentForm({
   return (
     <form onSubmit={onSubmit} className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Foto" htmlFor="photo_file">
+          <Input id="photo_file" name="photo_file" type="file" accept="image/*" />
+        </Field>
         <Field label="Nome" htmlFor="name">
           <Input id="name" name="name" autoComplete="name" required />
         </Field>
@@ -372,4 +376,9 @@ function getRequiredString(form: FormData, field: string) {
 function getOptionalString(form: FormData, field: string) {
   const value = getRequiredString(form, field);
   return value.length > 0 ? value : null;
+}
+
+function getOptionalFile(form: FormData, field: string) {
+  const value = form.get(field);
+  return value instanceof File && value.size > 0 ? value : null;
 }

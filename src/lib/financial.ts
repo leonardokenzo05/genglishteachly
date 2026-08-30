@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { getProfilePhotoDisplayUrl } from "@/lib/profile-photos";
 import type { Invoice, Level, Payment, PaymentMethod } from "@/lib/students";
 
 export type FinancialFilter = "open" | "paid" | "all";
@@ -9,6 +10,7 @@ export type FinancialInvoice = Invoice & {
     name: string;
     email: string | null;
     photo_url: string | null;
+    photo_display_url: string | null;
     level: Level;
   } | null;
   payments: Payment[];
@@ -144,7 +146,17 @@ async function listFinancialInvoices() {
 
   if (error) throw error;
 
-  return (data ?? []) as FinancialInvoice[];
+  return Promise.all(
+    ((data ?? []) as FinancialInvoice[]).map(async (invoice) => ({
+      ...invoice,
+      students: invoice.students
+        ? {
+            ...invoice.students,
+            photo_display_url: await getProfilePhotoDisplayUrl(invoice.students.photo_url),
+          }
+        : null,
+    })),
+  );
 }
 
 async function listFinancialStudents() {

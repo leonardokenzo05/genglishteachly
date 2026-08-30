@@ -513,7 +513,7 @@ function LessonDetailsDialog({
             <div className="space-y-4">
               <div className="flex items-center gap-3">
                 <Avatar className="h-12 w-12">
-                  <AvatarImage src={student?.photo_url ?? undefined} />
+                  <AvatarImage src={student?.photo_display_url ?? undefined} />
                   <AvatarFallback>{initials(student?.name ?? "Aluno")}</AvatarFallback>
                 </Avatar>
                 <div>

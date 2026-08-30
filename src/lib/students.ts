@@ -1,4 +1,9 @@
 import { supabase } from "@/lib/supabase";
+import {
+  addProfilePhotoDisplayUrl,
+  addProfilePhotoDisplayUrls,
+  uploadStudentPhoto,
+} from "@/lib/profile-photos";
 
 export type Level = "A1" | "A2" | "B1" | "B2" | "C1" | "C2";
 export type PaymentMethod = "pix" | "credit_card" | "cash" | "bank_transfer" | "boleto";
@@ -15,6 +20,7 @@ export type Student = {
   phone: string;
   cpf_cnpj: string | null;
   photo_url: string | null;
+  photo_display_url: string | null;
   birth_date: string | null;
   language: string;
   level: Level;
@@ -36,6 +42,7 @@ export type StudentInput = {
   email: string | null;
   phone: string;
   cpf_cnpj: string | null;
+  photo_file?: File | null;
   birth_date: string | null;
   language: string;
   level: Level;
@@ -180,7 +187,7 @@ export async function listStudents() {
 
   if (error) throw error;
 
-  return (data ?? []) as Student[];
+  return addProfilePhotoDisplayUrls((data ?? []) as Student[]);
 }
 
 export async function getStudentById(id: string) {
@@ -188,7 +195,7 @@ export async function getStudentById(id: string) {
 
   if (error) throw error;
 
-  return data as Student | null;
+  return data ? addProfilePhotoDisplayUrl(data as Student) : null;
 }
 
 export async function getStudentProfileData(id: string) {
@@ -206,17 +213,38 @@ export async function getStudentProfileData(id: string) {
 }
 
 export async function createStudent(input: StudentInput) {
-  const { data, error } = await supabase.from("students").insert(input).select("id").single();
+  const { photo_file, ...studentInput } = input;
+  const photoPath = photo_file ? await uploadStudentPhoto(photo_file) : null;
 
-  if (error) throw error;
+  const { data, error } = await supabase
+    .from("students")
+    .insert({ ...studentInput, photo_url: photoPath })
+    .select("id")
+    .single();
+
+  if (error) {
+    if (photoPath) {
+      await supabase.storage.from("profile-photos").remove([photoPath]);
+    }
+    throw error;
+  }
 
   return data.id as string;
 }
 
 export async function updateStudent(id: string, input: StudentUpdateInput) {
-  const { error } = await supabase.from("students").update(input).eq("id", id);
+  const { photo_file, ...studentInput } = input;
+  const photoPath = photo_file ? await uploadStudentPhoto(photo_file) : null;
+  const updateInput = photoPath ? { ...studentInput, photo_url: photoPath } : studentInput;
 
-  if (error) throw error;
+  const { error } = await supabase.from("students").update(updateInput).eq("id", id);
+
+  if (error) {
+    if (photoPath) {
+      await supabase.storage.from("profile-photos").remove([photoPath]);
+    }
+    throw error;
+  }
 }
 
 export async function setStudentActive(id: string, active: boolean) {

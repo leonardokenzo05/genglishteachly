@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { addProfilePhotoDisplayUrls, getProfilePhotoDisplayUrl } from "@/lib/profile-photos";
 import type { InvoiceStatus, LessonStatus, Level, PaymentMethod } from "@/lib/students";
 
 type TeacherRow = {
@@ -9,6 +10,7 @@ type DashboardStudent = {
   id: string;
   name: string;
   photo_url: string | null;
+  photo_display_url: string | null;
   level: Level;
   objective: string | null;
   lesson_price: number;
@@ -25,6 +27,7 @@ type DashboardLesson = {
   students: {
     name: string;
     photo_url: string | null;
+    photo_display_url: string | null;
     level: Level;
     objective: string | null;
   } | null;
@@ -46,6 +49,7 @@ type DashboardPayment = {
     students: {
       name: string;
       photo_url: string | null;
+      photo_display_url: string | null;
       level: Level;
     } | null;
   } | null;
@@ -141,7 +145,7 @@ async function listDashboardStudents() {
 
   if (error) throw error;
 
-  return (data ?? []) as DashboardStudent[];
+  return addProfilePhotoDisplayUrls((data ?? []) as DashboardStudent[]);
 }
 
 async function listUpcomingLessons(start: Date, end: Date) {
@@ -156,7 +160,17 @@ async function listUpcomingLessons(start: Date, end: Date) {
 
   if (error) throw error;
 
-  return (data ?? []) as DashboardLesson[];
+  return Promise.all(
+    ((data ?? []) as DashboardLesson[]).map(async (lesson) => ({
+      ...lesson,
+      students: lesson.students
+        ? {
+            ...lesson.students,
+            photo_display_url: await getProfilePhotoDisplayUrl(lesson.students.photo_url),
+          }
+        : null,
+    })),
+  );
 }
 
 async function listOpenInvoices() {
@@ -181,7 +195,24 @@ async function listRecentPayments(since: Date) {
 
   if (error) throw error;
 
-  return (data ?? []) as DashboardPayment[];
+  return Promise.all(
+    ((data ?? []) as DashboardPayment[]).map(async (payment) => ({
+      ...payment,
+      invoices: payment.invoices
+        ? {
+            ...payment.invoices,
+            students: payment.invoices.students
+              ? {
+                  ...payment.invoices.students,
+                  photo_display_url: await getProfilePhotoDisplayUrl(
+                    payment.invoices.students.photo_url,
+                  ),
+                }
+              : null,
+          }
+        : null,
+    })),
+  );
 }
 
 async function listPendingMakeups() {

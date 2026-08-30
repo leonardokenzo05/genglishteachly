@@ -228,7 +228,7 @@ function DashboardContent({ data }: { data: DashboardData }) {
               return (
                 <div key={payment.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
                   <Avatar className="h-9 w-9">
-                    <AvatarImage src={student?.photo_url ?? undefined} />
+                    <AvatarImage src={student?.photo_display_url ?? undefined} />
                     <AvatarFallback>{initials(student?.name ?? "Aluno")}</AvatarFallback>
                   </Avatar>
                   <div className="min-w-0 flex-1">
@@ -289,7 +289,7 @@ function LessonRow({
   return (
     <div className="flex items-center gap-3 rounded-lg border border-border/70 p-3">
       <Avatar className="h-9 w-9">
-        <AvatarImage src={student?.photo_url ?? undefined} />
+        <AvatarImage src={student?.photo_display_url ?? undefined} />
         <AvatarFallback>{initials(student?.name ?? "Aluno")}</AvatarFallback>
       </Avatar>
       <div className="min-w-0 flex-1">

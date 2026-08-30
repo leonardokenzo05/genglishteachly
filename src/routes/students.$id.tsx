@@ -185,6 +185,7 @@ function StudentProfile() {
       email: getOptionalString(form, "email"),
       phone: getRequiredString(form, "phone"),
       cpf_cnpj: getOptionalString(form, "cpf_cnpj"),
+      photo_file: getOptionalFile(form, "photo_file"),
       birth_date: getOptionalString(form, "birth_date"),
       language: getOptionalString(form, "language") ?? "English",
       level: getRequiredString(form, "level") as Level,
@@ -221,7 +222,7 @@ function StudentProfile() {
 
       <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-6 sm:flex-row sm:items-center">
         <Avatar className="h-16 w-16">
-          <AvatarImage src={student.photo_url ?? undefined} />
+          <AvatarImage src={student.photo_display_url ?? undefined} />
           <AvatarFallback>{initials(student.name)}</AvatarFallback>
         </Avatar>
         <div className="min-w-0 flex-1">
@@ -682,6 +683,9 @@ function StudentEditForm({
   return (
     <form onSubmit={onSubmit} className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Foto" htmlFor="photo_file">
+          <Input id="photo_file" name="photo_file" type="file" accept="image/*" />
+        </Field>
         <Field label="Nome" htmlFor="name">
           <Input id="name" name="name" defaultValue={student.name} autoComplete="name" required />
         </Field>
@@ -875,6 +879,11 @@ function getRequiredString(form: FormData, field: string) {
 function getOptionalString(form: FormData, field: string) {
   const value = getRequiredString(form, field);
   return value.length > 0 ? value : null;
+}
+
+function getOptionalFile(form: FormData, field: string) {
+  const value = form.get(field);
+  return value instanceof File && value.size > 0 ? value : null;
 }
 
 function getMutationErrorMessage(error: unknown, fallback: string) {

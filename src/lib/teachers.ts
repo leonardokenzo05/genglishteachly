@@ -1,5 +1,6 @@
 import type { User } from "@supabase/supabase-js";
 
+import { getProfilePhotoDisplayUrl, uploadTeacherAvatar } from "@/lib/profile-photos";
 import { supabase } from "@/lib/supabase";
 
 export type TeacherProfile = {
@@ -11,6 +12,7 @@ export type TeacherProfile = {
   currency: string;
   language: string;
   avatar_url: string | null;
+  avatar_display_url: string | null;
   active: boolean;
   created_at: string;
   updated_at: string;
@@ -22,7 +24,7 @@ export type TeacherProfileUpdate = {
   timezone: string;
   currency: string;
   language: string;
-  avatar_url: string | null;
+  avatar_file?: File | null;
 };
 
 export async function getTeacherProfile(userId: string) {
@@ -36,22 +38,30 @@ export async function getTeacherProfile(userId: string) {
 
   if (error) throw error;
 
-  return data as TeacherProfile | null;
+  return data ? addTeacherAvatarDisplayUrl(data as TeacherProfile) : null;
 }
 
 export async function updateTeacherProfile(userId: string, input: TeacherProfileUpdate) {
+  const { avatar_file, ...profileInput } = input;
+  const avatarPath = avatar_file ? await uploadTeacherAvatar(avatar_file) : null;
+
   const { data, error } = await supabase
     .from("teachers")
-    .update(input)
+    .update(avatarPath ? { ...profileInput, avatar_url: avatarPath } : profileInput)
     .eq("id", userId)
     .select(
       "id, name, email, phone, timezone, currency, language, avatar_url, active, created_at, updated_at",
     )
     .single();
 
-  if (error) throw error;
+  if (error) {
+    if (avatarPath) {
+      await supabase.storage.from("profile-photos").remove([avatarPath]);
+    }
+    throw error;
+  }
 
-  return data as TeacherProfile;
+  return addTeacherAvatarDisplayUrl(data as TeacherProfile);
 }
 
 export async function ensureTeacherProfile(user: User) {
@@ -81,7 +91,14 @@ export async function ensureTeacherProfile(user: User) {
 
   if (error) throw error;
 
-  return data as TeacherProfile;
+  return addTeacherAvatarDisplayUrl(data as TeacherProfile);
+}
+
+async function addTeacherAvatarDisplayUrl(profile: TeacherProfile) {
+  return {
+    ...profile,
+    avatar_display_url: await getProfilePhotoDisplayUrl(profile.avatar_url),
+  };
 }
 
 function getStringMetadata(user: User, key: string) {
