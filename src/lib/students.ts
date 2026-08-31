@@ -4,6 +4,7 @@ import {
   addProfilePhotoDisplayUrls,
   uploadStudentPhoto,
 } from "@/lib/profile-photos";
+import { syncGoogleCalendarLesson } from "@/lib/google";
 
 export type Level = "A1" | "A2" | "B1" | "B2" | "C1" | "C2";
 export type PaymentMethod = "pix" | "credit_card" | "cash" | "bank_transfer" | "boleto";
@@ -64,6 +65,10 @@ export type Lesson = {
   duration_minutes: number;
   status: LessonStatus;
   meet_link: string | null;
+  google_calendar_event_id: string | null;
+  google_calendar_id: string | null;
+  google_calendar_synced_at: string | null;
+  google_calendar_sync_error: string | null;
   notes: string | null;
 };
 
@@ -256,7 +261,9 @@ export async function setStudentActive(id: string, active: boolean) {
 export async function listLessonsInRange(start: string, end: string) {
   const { data, error } = await supabase
     .from("lessons")
-    .select("id, student_id, start_time, end_time, duration_minutes, status, meet_link, notes")
+    .select(
+      "id, student_id, start_time, end_time, duration_minutes, status, meet_link, google_calendar_event_id, google_calendar_id, google_calendar_synced_at, google_calendar_sync_error, notes",
+    )
     .gte("start_time", start)
     .lt("start_time", end)
     .order("start_time", { ascending: true });
@@ -271,6 +278,8 @@ export async function createLesson(input: LessonInput) {
 
   if (error) throw error;
 
+  await syncLessonWithGoogle("upsert", data.id as string);
+
   return data.id as string;
 }
 
@@ -278,15 +287,21 @@ export async function updateLesson(id: string, input: LessonInput) {
   const { error } = await supabase.from("lessons").update(input).eq("id", id);
 
   if (error) throw error;
+
+  await syncLessonWithGoogle("upsert", id);
 }
 
 export async function updateLessonStatus(id: string, status: LessonStatus) {
   const { error } = await supabase.from("lessons").update({ status }).eq("id", id);
 
   if (error) throw error;
+
+  await syncLessonWithGoogle("upsert", id);
 }
 
 export async function deleteLesson(id: string) {
+  await syncLessonWithGoogle("delete", id);
+
   const { error } = await supabase.from("lessons").delete().eq("id", id);
 
   if (error) throw error;
@@ -327,7 +342,9 @@ export async function createInvoicePayment(input: PaymentInput) {
 async function listStudentLessons(studentId: string) {
   const { data, error } = await supabase
     .from("lessons")
-    .select("id, student_id, start_time, end_time, duration_minutes, status, meet_link, notes")
+    .select(
+      "id, student_id, start_time, end_time, duration_minutes, status, meet_link, google_calendar_event_id, google_calendar_id, google_calendar_synced_at, google_calendar_sync_error, notes",
+    )
     .eq("student_id", studentId)
     .order("start_time", { ascending: true });
 
@@ -398,4 +415,12 @@ function buildDueDate(date: Date, dueDay: number) {
   const safeDay = Math.min(dueDay, lastDayOfMonth);
 
   return `${year}-${String(month + 1).padStart(2, "0")}-${String(safeDay).padStart(2, "0")}`;
+}
+
+async function syncLessonWithGoogle(action: "upsert" | "delete", lessonId: string) {
+  try {
+    await syncGoogleCalendarLesson(action, lessonId);
+  } catch (error) {
+    console.warn("Google Calendar sync failed", error);
+  }
 }

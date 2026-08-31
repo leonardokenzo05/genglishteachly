@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Loader2, Save, Upload, UserCog } from "lucide-react";
-import { type FormEvent, type ReactNode } from "react";
+import { AlertCircle, CalendarCheck, Link2Off, Loader2, Save, Upload, UserCog } from "lucide-react";
+import { useEffect, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -19,6 +19,12 @@ import {
 } from "@/components/ui/select";
 import { useAuth } from "@/lib/auth";
 import { initials } from "@/lib/format";
+import {
+  connectGoogleCalendar,
+  disconnectGoogleCalendar,
+  getGoogleConnectionStatus,
+  type GoogleConnectionStatus,
+} from "@/lib/google";
 import {
   getTeacherProfile,
   updateTeacherProfile,
@@ -55,6 +61,21 @@ function Settings() {
     enabled: Boolean(user),
   });
 
+  const googleStatusQuery = useQuery({
+    queryKey: ["google-connection-status", user?.id],
+    queryFn: getGoogleConnectionStatus,
+    enabled: Boolean(user),
+  });
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("google") !== "connected") return;
+
+    toast.success("Google conectado.");
+    void queryClient.invalidateQueries({ queryKey: ["google-connection-status", user?.id] });
+    window.history.replaceState(null, "", window.location.pathname);
+  }, [queryClient, user?.id]);
+
   const updateMutation = useMutation({
     mutationFn: (input: TeacherProfileUpdate) => updateTeacherProfile(user!.id, input),
     onSuccess: async () => {
@@ -66,6 +87,28 @@ function Settings() {
     },
     onError: (error) => {
       const message = error instanceof Error ? error.message : "Nao foi possivel salvar o perfil.";
+      toast.error(message);
+    },
+  });
+
+  const connectGoogleMutation = useMutation({
+    mutationFn: connectGoogleCalendar,
+    onError: (error) => {
+      const message =
+        error instanceof Error ? error.message : "Nao foi possivel conectar com Google.";
+      toast.error(message);
+    },
+  });
+
+  const disconnectGoogleMutation = useMutation({
+    mutationFn: disconnectGoogleCalendar,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["google-connection-status", user?.id] });
+      toast.success("Google desconectado.");
+    },
+    onError: (error) => {
+      const message =
+        error instanceof Error ? error.message : "Nao foi possivel desconectar o Google.";
       toast.error(message);
     },
   });
@@ -112,7 +155,12 @@ function Settings() {
   return (
     <SettingsForm
       profile={profileQuery.data}
+      googleStatus={googleStatusQuery.data}
+      googleStatusLoading={googleStatusQuery.isLoading}
+      googleBusy={connectGoogleMutation.isPending || disconnectGoogleMutation.isPending}
       onSubmit={handleSubmit}
+      onConnectGoogle={() => connectGoogleMutation.mutate()}
+      onDisconnectGoogle={() => disconnectGoogleMutation.mutate()}
       saving={updateMutation.isPending}
     />
   );
@@ -120,11 +168,21 @@ function Settings() {
 
 function SettingsForm({
   profile,
+  googleStatus,
+  googleStatusLoading,
+  googleBusy,
   onSubmit,
+  onConnectGoogle,
+  onDisconnectGoogle,
   saving,
 }: {
   profile: TeacherProfile;
+  googleStatus: GoogleConnectionStatus | undefined;
+  googleStatusLoading: boolean;
+  googleBusy: boolean;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onConnectGoogle: () => void;
+  onDisconnectGoogle: () => void;
   saving: boolean;
 }) {
   const avatarPreview = profile.avatar_display_url ?? undefined;
@@ -224,6 +282,67 @@ function SettingsForm({
               <Input id="language" value="Portugues" readOnly className="bg-muted/60" />
             </Field>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <CalendarCheck className="h-4 w-4" />
+            Google Calendar e Meet
+          </CardTitle>
+          <CardDescription>
+            Cria eventos no Google Calendar e gera links do Meet para novas aulas.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1 text-sm">
+            {googleStatusLoading ? (
+              <p className="inline-flex items-center gap-2 text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Verificando conexao...
+              </p>
+            ) : googleStatus?.connected ? (
+              <>
+                <p className="font-medium">Conectado</p>
+                <p className="text-muted-foreground">
+                  {googleStatus.email ?? "Conta Google autorizada"}
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="font-medium">Nao conectado</p>
+                <p className="text-muted-foreground">
+                  Conecte uma conta Google para automatizar Calendar e Meet.
+                </p>
+              </>
+            )}
+          </div>
+
+          {googleStatus?.connected ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={googleBusy}
+              onClick={onDisconnectGoogle}
+            >
+              {googleBusy ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Link2Off className="h-4 w-4" />
+              )}
+              Desconectar
+            </Button>
+          ) : (
+            <Button type="button" disabled={googleBusy} onClick={onConnectGoogle}>
+              {googleBusy ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <CalendarCheck className="h-4 w-4" />
+              )}
+              Conectar Google
+            </Button>
+          )}
         </CardContent>
       </Card>
     </form>

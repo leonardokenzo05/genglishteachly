@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  ExternalLink,
   Loader2,
   Pencil,
   Plus,
@@ -542,6 +543,15 @@ function LessonDetailsDialog({
                   <p className="text-xs text-muted-foreground">Observacoes</p>
                   <p className="mt-1">{lesson.notes}</p>
                 </div>
+              )}
+
+              {lesson.meet_link && (
+                <Button variant="secondary" asChild>
+                  <a href={lesson.meet_link} target="_blank" rel="noreferrer">
+                    <ExternalLink className="h-4 w-4" />
+                    Abrir Google Meet
+                  </a>
+                </Button>
               )}
 
               <div className="grid grid-cols-2 gap-2">
