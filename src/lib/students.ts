@@ -86,6 +86,19 @@ export type LessonInput = {
   notes: string | null;
 };
 
+export type BulkLessonResult = {
+  createdCount: number;
+  skippedCount: number;
+  googleSyncedCount: number;
+  googleSkippedCount: number;
+  googleFailedCount: number;
+};
+
+export type GoogleLessonSyncResult = Pick<
+  BulkLessonResult,
+  "googleSyncedCount" | "googleSkippedCount" | "googleFailedCount"
+>;
+
 export type Invoice = {
   id: string;
   student_id: string;
@@ -288,6 +301,60 @@ export async function createLesson(input: LessonInput) {
   return data.id as string;
 }
 
+export async function createLessonsSkippingExisting(
+  inputs: LessonInput[],
+): Promise<BulkLessonResult> {
+  if (inputs.length === 0) {
+    return {
+      createdCount: 0,
+      skippedCount: 0,
+      googleSyncedCount: 0,
+      googleSkippedCount: 0,
+      googleFailedCount: 0,
+    };
+  }
+
+  const studentId = inputs[0]!.student_id;
+  const starts = inputs.map((input) => input.start_time);
+  const { data: existingLessons, error: existingError } = await supabase
+    .from("lessons")
+    .select("start_time")
+    .eq("student_id", studentId)
+    .in("start_time", starts);
+
+  if (existingError) throw existingError;
+
+  const existingStarts = new Set(
+    (existingLessons ?? []).map((lesson) => new Date(lesson.start_time).getTime()),
+  );
+  const lessonsToCreate = inputs.filter(
+    (input) => !existingStarts.has(new Date(input.start_time).getTime()),
+  );
+
+  if (lessonsToCreate.length === 0) {
+    return {
+      createdCount: 0,
+      skippedCount: inputs.length,
+      googleSyncedCount: 0,
+      googleSkippedCount: 0,
+      googleFailedCount: 0,
+    };
+  }
+
+  const { data, error } = await supabase.from("lessons").insert(lessonsToCreate).select("id");
+
+  if (error) throw error;
+
+  const createdIds = (data ?? []).map((lesson) => lesson.id as string);
+  const googleResults = await syncLessonsWithGoogle("upsert", createdIds);
+
+  return {
+    createdCount: createdIds.length,
+    skippedCount: inputs.length - createdIds.length,
+    ...googleResults,
+  };
+}
+
 export async function updateLesson(id: string, input: LessonInput) {
   const { error } = await supabase.from("lessons").update(input).eq("id", id);
 
@@ -302,6 +369,12 @@ export async function updateLessonStatus(id: string, status: LessonStatus) {
   if (error) throw error;
 
   await syncLessonWithGoogle("upsert", id);
+}
+
+export async function syncLessonsWithGoogleCalendar(
+  lessonIds: string[],
+): Promise<GoogleLessonSyncResult> {
+  return syncLessonsWithGoogle("upsert", lessonIds);
 }
 
 export async function deleteLesson(id: string) {
@@ -490,8 +563,30 @@ function getNextDueDate(startDate: Date, dueDay: number) {
 
 async function syncLessonWithGoogle(action: "upsert" | "delete", lessonId: string) {
   try {
-    await syncGoogleCalendarLesson(action, lessonId);
+    const result = await syncGoogleCalendarLesson(action, lessonId);
+    return result?.synced ? "synced" : "skipped";
   } catch (error) {
     console.warn("Google Calendar sync failed", error);
+    return "failed";
   }
+}
+
+async function syncLessonsWithGoogle(action: "upsert" | "delete", lessonIds: string[]) {
+  let googleSyncedCount = 0;
+  let googleSkippedCount = 0;
+  let googleFailedCount = 0;
+
+  for (const lessonId of lessonIds) {
+    const result = await syncLessonWithGoogle(action, lessonId);
+
+    if (result === "synced") {
+      googleSyncedCount += 1;
+    } else if (result === "skipped") {
+      googleSkippedCount += 1;
+    } else {
+      googleFailedCount += 1;
+    }
+  }
+
+  return { googleSyncedCount, googleSkippedCount, googleFailedCount };
 }

@@ -38,14 +38,19 @@ type TeacherRow = {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return optionsResponse();
 
+  let lessonId: string | null = null;
+  let teacherId: string | null = null;
+  let canRecordSyncError = false;
+
   try {
     if (req.method !== "POST") throw new ResponseError("Method not allowed.", 405);
 
     const admin = createAdminClient();
     const user = await getAuthedUser(req, admin);
+    teacherId = user.id;
     const body = await req.json().catch(() => ({}));
     const action = body.action as SyncAction;
-    const lessonId = typeof body.lessonId === "string" ? body.lessonId : null;
+    lessonId = typeof body.lessonId === "string" ? body.lessonId : null;
 
     if (!lessonId || !["upsert", "delete"].includes(action)) {
       throw new ResponseError("Invalid sync payload.", 400);
@@ -66,6 +71,7 @@ Deno.serve(async (req) => {
     if (lessonRow.students.teacher_id !== user.id) {
       throw new ResponseError("Lesson not found.", 404);
     }
+    canRecordSyncError = true;
 
     const connection = await getConnectionWithFreshToken(admin, user.id);
     if (!connection) return jsonResponse({ skipped: true, reason: "google_not_connected" });
@@ -106,8 +112,20 @@ Deno.serve(async (req) => {
 
     return jsonResponse({ synced: true, eventId, meetLink });
   } catch (error) {
+    const admin = createAdminClient();
     const status = error instanceof ResponseError ? error.status : 500;
-    const message = error instanceof Error ? error.message : "Unexpected error.";
+    const nextError = isInvalidGrantError(error)
+      ? "Sua conexao com Google expirou ou foi revogada. Reconecte o Google Calendar em Configuracoes."
+      : error;
+
+    if (teacherId && isInvalidGrantError(error)) {
+      await deleteGoogleConnection(admin, teacherId);
+    }
+
+    const message =
+      lessonId && canRecordSyncError
+        ? await recordGoogleSyncError(admin, lessonId, nextError)
+        : getErrorMessage(nextError);
     return jsonResponse({ error: message }, { status });
   }
 });
@@ -153,6 +171,31 @@ async function upsertGoogleEvent(lesson: LessonRow, teacher: TeacherRow, accessT
   );
 }
 
+async function recordGoogleSyncError(
+  admin: ReturnType<typeof createAdminClient>,
+  lessonId: string,
+  error: unknown,
+) {
+  const message = getErrorMessage(error);
+
+  await admin
+    .from("lessons")
+    .update({
+      google_calendar_sync_error: message.slice(0, 1000),
+      google_calendar_synced_at: new Date().toISOString(),
+    })
+    .eq("id", lessonId);
+
+  return message;
+}
+
+async function deleteGoogleConnection(
+  admin: ReturnType<typeof createAdminClient>,
+  teacherId: string,
+) {
+  await admin.from("google_connections").delete().eq("teacher_id", teacherId);
+}
+
 async function deleteGoogleEvent(
   admin: ReturnType<typeof createAdminClient>,
   lesson: LessonRow,
@@ -191,4 +234,12 @@ function buildDescription(lesson: LessonRow) {
   ];
 
   return lines.filter((line) => line !== null).join("\n");
+}
+
+function isInvalidGrantError(error: unknown) {
+  return getErrorMessage(error).includes('"error": "invalid_grant"');
+}
+
+function getErrorMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error || "Unexpected error.");
 }

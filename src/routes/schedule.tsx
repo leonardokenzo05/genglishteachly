@@ -12,12 +12,23 @@ import {
   Loader2,
   Pencil,
   Plus,
+  RefreshCw,
   Trash2,
   UserPlus,
   XCircle,
 } from "lucide-react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -36,10 +47,12 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { formatTime, initials } from "@/lib/format";
 import {
   createLesson,
+  createLessonsSkippingExisting,
   deleteLesson,
   lessonStatusLabels,
   listLessonsInRange,
   listStudents,
+  syncLessonsWithGoogleCalendar,
   updateLesson,
   updateLessonStatus,
   type Lesson,
@@ -60,6 +73,11 @@ type LessonForm = {
   duration: string;
   status: LessonStatus;
   notes: string;
+};
+
+type PendingMonthlyLessons = {
+  studentName: string;
+  lessons: LessonInput[];
 };
 
 const dayMs = 24 * 60 * 60 * 1000;
@@ -87,6 +105,9 @@ function Schedule() {
   const [selected, setSelected] = useState<Lesson | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingLessonId, setEditingLessonId] = useState<string | null>(null);
+  const [pendingMonthlyLessons, setPendingMonthlyLessons] = useState<PendingMonthlyLessons | null>(
+    null,
+  );
   const [form, setForm] = useState<LessonForm>(() => buildInitialForm());
 
   const today = useMemo(() => startOfDay(new Date()), []);
@@ -135,12 +156,57 @@ function Schedule() {
 
   const createMutation = useMutation({
     mutationFn: createLesson,
-    onSuccess: async () => {
+    onSuccess: async (_lessonId, variables) => {
       await invalidateSchedule(queryClient);
       setIsFormOpen(false);
+      const recurringLessons = buildMonthlyRecurringLessonInputs(variables);
+      if (recurringLessons.length > 0) {
+        setPendingMonthlyLessons({
+          studentName: studentsById.get(variables.student_id)?.name ?? "aluno",
+          lessons: recurringLessons,
+        });
+      }
       toast.success("Aula agendada.");
     },
     onError: (error) => toast.error(getErrorMessage(error, "Nao foi possivel agendar a aula.")),
+  });
+
+  const monthlyLessonsMutation = useMutation({
+    mutationFn: createLessonsSkippingExisting,
+    onSuccess: async ({
+      createdCount,
+      skippedCount,
+      googleSyncedCount,
+      googleSkippedCount,
+      googleFailedCount,
+    }) => {
+      await invalidateSchedule(queryClient);
+      setPendingMonthlyLessons(null);
+      const skippedMessage =
+        skippedCount > 0
+          ? ` ${skippedCount} ${skippedCount === 1 ? "aula ja existia" : "aulas ja existiam"} e foram ignoradas.`
+          : "";
+      const createdMessage =
+        createdCount === 1
+          ? `1 aula mensal agendada.${skippedMessage}`
+          : `${createdCount} aulas mensais agendadas.${skippedMessage}`;
+
+      if (createdCount > 0 && googleFailedCount > 0) {
+        toast.warning(
+          `${createdMessage} ${googleFailedCount} ${googleFailedCount === 1 ? "aula nao sincronizou" : "aulas nao sincronizaram"} com o Google Calendar.`,
+        );
+        return;
+      }
+
+      if (createdCount > 0 && googleSkippedCount === createdCount && googleSyncedCount === 0) {
+        toast.info(`${createdMessage} Google Calendar nao esta conectado.`);
+        return;
+      }
+
+      toast.success(createdMessage);
+    },
+    onError: (error) =>
+      toast.error(getErrorMessage(error, "Nao foi possivel agendar as proximas aulas.")),
   });
 
   const updateMutation = useMutation({
@@ -177,11 +243,66 @@ function Schedule() {
     onError: (error) => toast.error(getErrorMessage(error, "Nao foi possivel excluir a aula.")),
   });
 
+  const monthGoogleSyncMutation = useMutation({
+    mutationFn: async () => {
+      const monthStart = startOfMonth(weekStart);
+      const nextMonthStart = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 1);
+      const monthlyLessons = await listLessonsInRange(
+        monthStart.toISOString(),
+        nextMonthStart.toISOString(),
+      );
+
+      if (monthlyLessons.length === 0) {
+        return {
+          totalCount: 0,
+          googleSyncedCount: 0,
+          googleSkippedCount: 0,
+          googleFailedCount: 0,
+        };
+      }
+
+      const result = await syncLessonsWithGoogleCalendar(monthlyLessons.map((lesson) => lesson.id));
+
+      return {
+        totalCount: monthlyLessons.length,
+        ...result,
+      };
+    },
+    onSuccess: async ({ totalCount, googleSyncedCount, googleSkippedCount, googleFailedCount }) => {
+      await invalidateSchedule(queryClient);
+
+      if (totalCount === 0) {
+        toast.info("Nao ha aulas neste mes para sincronizar.");
+        return;
+      }
+
+      if (googleFailedCount > 0) {
+        toast.warning(
+          `${googleSyncedCount} ${googleSyncedCount === 1 ? "aula sincronizada" : "aulas sincronizadas"} com Google. ${googleFailedCount} ${googleFailedCount === 1 ? "falhou" : "falharam"}.`,
+        );
+        return;
+      }
+
+      if (googleSkippedCount === totalCount && googleSyncedCount === 0) {
+        toast.info("Google Calendar nao esta conectado.");
+        return;
+      }
+
+      toast.success(
+        `${googleSyncedCount} ${googleSyncedCount === 1 ? "aula sincronizada" : "aulas sincronizadas"} com Google Calendar.`,
+      );
+    },
+    onError: (error) =>
+      toast.error(getErrorMessage(error, "Nao foi possivel sincronizar com Google Calendar.")),
+  });
+
   const isBusy =
     createMutation.isPending ||
     updateMutation.isPending ||
     statusMutation.isPending ||
-    deleteMutation.isPending;
+    deleteMutation.isPending ||
+    monthlyLessonsMutation.isPending ||
+    monthGoogleSyncMutation.isPending;
 
   function openCreate(day?: Date, slot?: string) {
     setEditingLessonId(null);
@@ -230,6 +351,18 @@ function Schedule() {
             </Button>
             <Button variant="outline" size="icon" onClick={() => setWeekOffset((week) => week + 1)}>
               <ChevronRight className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => monthGoogleSyncMutation.mutate()}
+              disabled={isBusy}
+            >
+              {monthGoogleSyncMutation.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <RefreshCw className="h-4 w-4" />
+              )}
+              Sincronizar Google
             </Button>
             <Button onClick={() => openCreate()} disabled={activeStudents.length === 0}>
               <Plus className="h-4 w-4" />
@@ -308,6 +441,54 @@ function Schedule() {
         onRemove={(lessonId) => deleteMutation.mutate(lessonId)}
         onStatusChange={(lesson, status) => statusMutation.mutate({ id: lesson.id, status })}
       />
+
+      <AlertDialog
+        open={pendingMonthlyLessons !== null}
+        onOpenChange={(open) => {
+          if (!open && !monthlyLessonsMutation.isPending) {
+            setPendingMonthlyLessons(null);
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Deseja agendar as proximas aulas deste mes?</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-3">
+                <p>
+                  O sistema vai repetir esta aula para {pendingMonthlyLessons?.studentName} no mesmo
+                  dia da semana e horario, somente ate o fim deste mes.
+                </p>
+                <div className="rounded-md border bg-muted/40 p-3 text-foreground">
+                  <p className="text-xs font-medium uppercase text-muted-foreground">Datas</p>
+                  <ul className="mt-2 space-y-1 text-sm">
+                    {pendingMonthlyLessons?.lessons.map((lesson) => (
+                      <li key={lesson.start_time}>{formatRecurringLessonDate(lesson)}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={monthlyLessonsMutation.isPending}>
+              Agora nao
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={monthlyLessonsMutation.isPending}
+              onClick={(event) => {
+                event.preventDefault();
+                if (pendingMonthlyLessons) {
+                  monthlyLessonsMutation.mutate(pendingMonthlyLessons.lessons);
+                }
+              }}
+            >
+              {monthlyLessonsMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+              Agendar aulas
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <LessonFormDialog
         open={isFormOpen}
@@ -542,6 +723,13 @@ function LessonDetailsDialog({
                 <div className="rounded-md border border-border p-3 text-sm">
                   <p className="text-xs text-muted-foreground">Observacoes</p>
                   <p className="mt-1">{lesson.notes}</p>
+                </div>
+              )}
+
+              {lesson.google_calendar_sync_error && (
+                <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+                  <p className="text-xs font-medium">Erro no Google Calendar</p>
+                  <p className="mt-1 break-words">{lesson.google_calendar_sync_error}</p>
                 </div>
               )}
 
@@ -789,10 +977,37 @@ function buildLessonInput(form: LessonForm): LessonInput {
   };
 }
 
+function buildMonthlyRecurringLessonInputs(baseLesson: LessonInput) {
+  const baseStart = new Date(baseLesson.start_time);
+  const baseMonth = baseStart.getMonth();
+  const duration = baseLesson.duration_minutes;
+  const recurringLessons: LessonInput[] = [];
+  const nextStart = new Date(baseStart);
+
+  while (true) {
+    nextStart.setDate(nextStart.getDate() + 7);
+    if (nextStart.getMonth() !== baseMonth) break;
+
+    const nextEnd = new Date(nextStart.getTime() + duration * 60 * 1000);
+    recurringLessons.push({
+      ...baseLesson,
+      start_time: nextStart.toISOString(),
+      end_time: nextEnd.toISOString(),
+      status: "scheduled",
+    });
+  }
+
+  return recurringLessons;
+}
+
 function startOfDay(date: Date) {
   const next = new Date(date);
   next.setHours(0, 0, 0, 0);
   return next;
+}
+
+function startOfMonth(date: Date) {
+  return new Date(date.getFullYear(), date.getMonth(), 1);
 }
 
 function sameDay(left: Date, right: Date) {
@@ -824,6 +1039,17 @@ function toInputTime(date: Date) {
 
 function formatWeekDate(date: Date) {
   return date.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" });
+}
+
+function formatRecurringLessonDate(lesson: LessonInput) {
+  const date = new Date(lesson.start_time);
+  const day = date.toLocaleDateString("pt-BR", {
+    weekday: "long",
+    day: "2-digit",
+    month: "2-digit",
+  });
+
+  return `${day}, ${formatTime(lesson.start_time)}`;
 }
 
 async function invalidateSchedule(queryClient: ReturnType<typeof useQueryClient>) {
