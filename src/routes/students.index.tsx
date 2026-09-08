@@ -6,6 +6,16 @@ import { toast } from "sonner";
 
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -39,6 +49,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatBRL, initials } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import {
+  createRecurringInvoicesForStudent,
   createStudent,
   levelOptions,
   listStudents,
@@ -46,6 +57,7 @@ import {
   paymentMethodOptions,
   type Level,
   type PaymentMethod,
+  type RecurringInvoiceStudent,
   type StudentInput,
 } from "@/lib/students";
 
@@ -61,6 +73,8 @@ function StudentsList() {
   const { user } = useAuth();
   const [q, setQ] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [studentForRecurringInvoices, setStudentForRecurringInvoices] =
+    useState<RecurringInvoiceStudent | null>(null);
 
   const studentsQuery = useQuery({
     queryKey: ["students"],
@@ -83,14 +97,43 @@ function StudentsList() {
 
   const createMutation = useMutation({
     mutationFn: createStudent,
-    onSuccess: async () => {
+    onSuccess: async (studentId, variables) => {
       await queryClient.invalidateQueries({ queryKey: ["students"] });
+      setStudentForRecurringInvoices({
+        id: studentId,
+        lesson_price: variables.lesson_price,
+        weekly_frequency: variables.weekly_frequency,
+        payment_method: variables.payment_method,
+        due_day: variables.due_day,
+      });
       setDialogOpen(false);
       toast.success("Aluno cadastrado.");
     },
     onError: (error) => {
       const message =
         error instanceof Error ? error.message : "Nao foi possivel cadastrar o aluno.";
+      toast.error(message);
+    },
+  });
+
+  const recurringInvoicesMutation = useMutation({
+    mutationFn: (student: RecurringInvoiceStudent) => createRecurringInvoicesForStudent(student),
+    onSuccess: async (createdCount, student) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["financial"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+        queryClient.invalidateQueries({ queryKey: ["student-profile", student.id] }),
+      ]);
+      setStudentForRecurringInvoices(null);
+      toast.success(
+        createdCount === 1
+          ? "1 fatura recorrente lancada."
+          : `${createdCount} faturas recorrentes lancadas.`,
+      );
+    },
+    onError: (error) => {
+      const message =
+        error instanceof Error ? error.message : "Nao foi possivel lancar as faturas recorrentes.";
       toast.error(message);
     },
   });
@@ -150,6 +193,42 @@ function StudentsList() {
           </Dialog>
         }
       />
+
+      <AlertDialog
+        open={studentForRecurringInvoices !== null}
+        onOpenChange={(open) => {
+          if (!open && !recurringInvoicesMutation.isPending) {
+            setStudentForRecurringInvoices(null);
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Deseja lancar as faturas recorrentes?</AlertDialogTitle>
+            <AlertDialogDescription>
+              O sistema vai criar as proximas 12 mensalidades no contas a receber, a partir do
+              proximo vencimento cadastrado para este aluno.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={recurringInvoicesMutation.isPending}>
+              Nao
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={recurringInvoicesMutation.isPending}
+              onClick={(event) => {
+                event.preventDefault();
+                if (studentForRecurringInvoices) {
+                  recurringInvoicesMutation.mutate(studentForRecurringInvoices);
+                }
+              }}
+            >
+              {recurringInvoicesMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+              Sim
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <div className="flex items-center gap-2">
         <div className="relative max-w-sm flex-1">

@@ -57,6 +57,11 @@ export type StudentInput = {
 
 export type StudentUpdateInput = Omit<StudentInput, "teacher_id">;
 
+export type RecurringInvoiceStudent = Pick<
+  Student,
+  "id" | "lesson_price" | "weekly_frequency" | "payment_method" | "due_day"
+>;
+
 export type Lesson = {
   id: string;
   student_id: string;
@@ -331,6 +336,28 @@ export async function createMonthlyInvoiceForStudent(student: Student, date = ne
   return data.id as string;
 }
 
+export async function createRecurringInvoicesForStudent(
+  student: RecurringInvoiceStudent,
+  monthsAhead = 12,
+  startDate = new Date(),
+) {
+  const invoices = buildRecurringInvoiceInputs(student, monthsAhead, startDate);
+
+  if (invoices.length === 0) return 0;
+
+  const { data, error } = await supabase
+    .from("invoices")
+    .upsert(invoices, {
+      onConflict: "student_id,billing_period",
+      ignoreDuplicates: true,
+    })
+    .select("id");
+
+  if (error) throw error;
+
+  return data?.length ?? 0;
+}
+
 export async function createInvoicePayment(input: PaymentInput) {
   const { data, error } = await supabase.from("payments").insert(input).select("id").single();
 
@@ -415,6 +442,50 @@ function buildDueDate(date: Date, dueDay: number) {
   const safeDay = Math.min(dueDay, lastDayOfMonth);
 
   return `${year}-${String(month + 1).padStart(2, "0")}-${String(safeDay).padStart(2, "0")}`;
+}
+
+function buildRecurringInvoiceInputs(
+  student: RecurringInvoiceStudent,
+  monthsAhead: number,
+  startDate: Date,
+) {
+  const firstDueDate = getNextDueDate(startDate, student.due_day);
+  const amountOriginal = student.lesson_price * student.weekly_frequency * 4;
+
+  return Array.from({ length: monthsAhead }, (_item, index) => {
+    const invoiceDate = new Date(firstDueDate.getFullYear(), firstDueDate.getMonth() + index, 1);
+
+    return {
+      student_id: student.id,
+      billing_period: formatBillingPeriod(invoiceDate),
+      amount_original: amountOriginal,
+      status: "pending" as const,
+      due_date: buildDueDate(invoiceDate, student.due_day),
+      payment_method: student.payment_method,
+      notes: "Fatura recorrente gerada no cadastro do aluno.",
+    };
+  });
+}
+
+function getNextDueDate(startDate: Date, dueDay: number) {
+  const currentMonthDueDate = new Date(
+    startDate.getFullYear(),
+    startDate.getMonth(),
+    Math.min(dueDay, new Date(startDate.getFullYear(), startDate.getMonth() + 1, 0).getDate()),
+  );
+  const today = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+
+  if (currentMonthDueDate >= today) return currentMonthDueDate;
+
+  const nextMonthDate = new Date(startDate.getFullYear(), startDate.getMonth() + 1, 1);
+  return new Date(
+    nextMonthDate.getFullYear(),
+    nextMonthDate.getMonth(),
+    Math.min(
+      dueDay,
+      new Date(nextMonthDate.getFullYear(), nextMonthDate.getMonth() + 1, 0).getDate(),
+    ),
+  );
 }
 
 async function syncLessonWithGoogle(action: "upsert" | "delete", lessonId: string) {
