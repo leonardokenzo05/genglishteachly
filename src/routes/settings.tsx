@@ -1,6 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, CalendarCheck, Link2Off, Loader2, Save, Upload, UserCog } from "lucide-react";
+import {
+  AlertCircle,
+  CalendarCheck,
+  Link2Off,
+  Loader2,
+  Moon,
+  Save,
+  Upload,
+  UserCog,
+} from "lucide-react";
 import { useEffect, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -17,8 +26,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/lib/auth";
 import { initials } from "@/lib/format";
+import { useTheme } from "@/lib/theme";
 import {
   connectGoogleCalendar,
   disconnectGoogleCalendar,
@@ -186,6 +197,7 @@ function SettingsForm({
   saving: boolean;
 }) {
   const avatarPreview = profile.avatar_display_url ?? undefined;
+  const { isDark, setTheme } = useTheme();
 
   return (
     <form className="space-y-6 p-6" onSubmit={onSubmit}>
@@ -281,6 +293,31 @@ function SettingsForm({
             <Field label="Idioma da interface" htmlFor="language">
               <Input id="language" value="Portugues" readOnly className="bg-muted/60" />
             </Field>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Moon className="h-4 w-4" />
+            Aparencia
+          </CardTitle>
+          <CardDescription>Preferencia visual salva neste navegador.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center justify-between gap-4">
+            <div className="space-y-1">
+              <Label htmlFor="dark-mode">Modo escuro</Label>
+              <p className="text-sm text-muted-foreground">
+                Use cores escuras em todas as telas do sistema.
+              </p>
+            </div>
+            <Switch
+              id="dark-mode"
+              checked={isDark}
+              onCheckedChange={(checked) => setTheme(checked ? "dark" : "light")}
+            />
           </div>
         </CardContent>
       </Card>
