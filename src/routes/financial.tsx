@@ -7,6 +7,7 @@ import {
   Loader2,
   Plus,
   Receipt,
+  Trash2,
   TrendingUp,
   WalletCards,
 } from "lucide-react";
@@ -23,6 +24,17 @@ import {
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/layout/PageHeader";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -56,6 +68,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import {
   createInvoice,
+  deleteInvoice,
   filterFinancialInvoices,
   getDisplayInvoiceStatus,
   getFinancialData,
@@ -129,6 +142,21 @@ function Financial() {
     },
     onError: (error) => {
       toast.error(getMutationErrorMessage(error, "Nao foi possivel cadastrar a fatura."));
+    },
+  });
+
+  const deleteInvoiceMutation = useMutation({
+    mutationFn: (invoice: FinancialInvoice) => deleteInvoice(invoice.id),
+    onSuccess: async (_data, invoice) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["financial"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+        queryClient.invalidateQueries({ queryKey: ["student-profile", invoice.student_id] }),
+      ]);
+      toast.success("Fatura excluida.");
+    },
+    onError: (error) => {
+      toast.error(getMutationErrorMessage(error, "Nao foi possivel excluir a fatura."));
     },
   });
 
@@ -345,8 +373,10 @@ function Financial() {
                 invoice={invoice}
                 paymentOpen={paymentInvoiceId === invoice.id}
                 paymentSubmitting={paymentMutation.isPending}
+                deleteSubmitting={deleteInvoiceMutation.isPending}
                 onPaymentOpenChange={(open) => setPaymentInvoiceId(open ? invoice.id : null)}
                 onPaymentSubmit={handleCreatePayment}
+                onDelete={() => deleteInvoiceMutation.mutate(invoice)}
               />
             ))}
           </TableBody>
@@ -476,18 +506,23 @@ function InvoiceRow({
   invoice,
   paymentOpen,
   paymentSubmitting,
+  deleteSubmitting,
   onPaymentOpenChange,
   onPaymentSubmit,
+  onDelete,
 }: {
   invoice: FinancialInvoice;
   paymentOpen: boolean;
   paymentSubmitting: boolean;
+  deleteSubmitting: boolean;
   onPaymentOpenChange: (open: boolean) => void;
   onPaymentSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onDelete: () => void;
 }) {
   const student = invoice.students;
   const displayStatus = getDisplayInvoiceStatus(invoice);
   const balance = getInvoiceBalance(invoice);
+  const hasPayments = (invoice.payments?.length ?? 0) > 0;
 
   return (
     <TableRow>
@@ -519,34 +554,67 @@ function InvoiceRow({
       </TableCell>
       <TableCell className="text-right text-sm">{formatBRL(Number(invoice.amount_paid))}</TableCell>
       <TableCell className="text-right text-sm font-semibold">{formatBRL(balance)}</TableCell>
-      <TableCell className="text-right">
-        <Dialog open={paymentOpen} onOpenChange={onPaymentOpenChange}>
-          <DialogTrigger asChild>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={
-                displayStatus === "paid" || displayStatus === "canceled" || paymentSubmitting
-              }
-            >
-              <Receipt className="h-4 w-4" />
-              Registrar
-            </Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Registrar pagamento</DialogTitle>
-              <DialogDescription>
-                Lance um pagamento para {student?.name ?? "o aluno"} em {invoice.billing_period}.
-              </DialogDescription>
-            </DialogHeader>
-            <PaymentForm
-              invoice={invoice}
-              onSubmit={onPaymentSubmit}
-              submitting={paymentSubmitting}
-            />
-          </DialogContent>
-        </Dialog>
+      <TableCell>
+        <div className="flex justify-end gap-2">
+          <Dialog open={paymentOpen} onOpenChange={onPaymentOpenChange}>
+            <DialogTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={
+                  displayStatus === "paid" || displayStatus === "canceled" || paymentSubmitting
+                }
+              >
+                <Receipt className="h-4 w-4" />
+                Registrar
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Registrar pagamento</DialogTitle>
+                <DialogDescription>
+                  Lance um pagamento para {student?.name ?? "o aluno"} em {invoice.billing_period}.
+                </DialogDescription>
+              </DialogHeader>
+              <PaymentForm
+                invoice={invoice}
+                onSubmit={onPaymentSubmit}
+                submitting={paymentSubmitting}
+              />
+            </DialogContent>
+          </Dialog>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="outline" size="icon" disabled={deleteSubmitting}>
+                {deleteSubmitting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Trash2 className="h-4 w-4" />
+                )}
+                <span className="sr-only">Excluir fatura</span>
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Excluir esta fatura?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  A fatura de {student?.name ?? "aluno removido"} em {invoice.billing_period} sera
+                  apagada permanentemente.
+                  {hasPayments
+                    ? " Os pagamentos registrados nesta fatura tambem serao removidos."
+                    : ""}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={deleteSubmitting}>Cancelar</AlertDialogCancel>
+                <AlertDialogAction disabled={deleteSubmitting} onClick={onDelete}>
+                  {deleteSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                  Excluir
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
       </TableCell>
     </TableRow>
   );

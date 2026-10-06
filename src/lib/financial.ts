@@ -95,6 +95,12 @@ export async function createInvoice(input: InvoiceInput) {
   return data.id as string;
 }
 
+export async function deleteInvoice(invoiceId: string) {
+  const { error } = await supabase.from("invoices").delete().eq("id", invoiceId);
+
+  if (error) throw error;
+}
+
 export function filterFinancialInvoices(invoices: FinancialInvoice[], filter: FinancialFilter) {
   if (filter === "all") return invoices;
 
