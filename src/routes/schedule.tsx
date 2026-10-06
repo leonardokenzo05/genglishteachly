@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Trash2,
   UserPlus,
+  UserX,
   XCircle,
 } from "lucide-react";
 
@@ -46,7 +47,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { formatTime, initials } from "@/lib/format";
 import {
-  createLesson,
+  createLessonWithAbsenceMakeup,
   createLessonsSkippingExisting,
   deleteLesson,
   lessonStatusLabels,
@@ -80,6 +81,11 @@ type PendingMonthlyLessons = {
   lessons: LessonInput[];
 };
 
+type PendingAbsenceDecision =
+  | { type: "create"; input: LessonInput }
+  | { type: "update"; id: string; input: LessonInput }
+  | { type: "status"; lesson: Lesson; status: LessonStatus };
+
 const dayMs = 24 * 60 * 60 * 1000;
 const timeSlots = Array.from(
   { length: 15 },
@@ -108,6 +114,8 @@ function Schedule() {
   const [pendingMonthlyLessons, setPendingMonthlyLessons] = useState<PendingMonthlyLessons | null>(
     null,
   );
+  const [pendingAbsenceDecision, setPendingAbsenceDecision] =
+    useState<PendingAbsenceDecision | null>(null);
   const [form, setForm] = useState<LessonForm>(() => buildInitialForm());
 
   const today = useMemo(() => startOfDay(new Date()), []);
@@ -155,18 +163,31 @@ function Schedule() {
   const completedCount = lessons.filter((lesson) => lesson.status === "completed").length;
 
   const createMutation = useMutation({
-    mutationFn: createLesson,
+    mutationFn: ({
+      input,
+      createMakeupForAbsence,
+    }: {
+      input: LessonInput;
+      createMakeupForAbsence: boolean;
+    }) => createLessonWithAbsenceMakeup(input, createMakeupForAbsence),
     onSuccess: async (_lessonId, variables) => {
       await invalidateSchedule(queryClient);
       setIsFormOpen(false);
-      const recurringLessons = buildMonthlyRecurringLessonInputs(variables);
+      const recurringLessons =
+        variables.input.status === "scheduled" ? buildMonthlyRecurringLessonInputs(variables.input) : [];
       if (recurringLessons.length > 0) {
         setPendingMonthlyLessons({
-          studentName: studentsById.get(variables.student_id)?.name ?? "aluno",
+          studentName: studentsById.get(variables.input.student_id)?.name ?? "aluno",
           lessons: recurringLessons,
         });
       }
-      toast.success("Aula agendada.");
+      toast.success(
+        variables.input.status === "absence" && variables.createMakeupForAbsence
+          ? "Falta registrada e reposicao pendente criada."
+          : variables.input.status === "absence"
+            ? "Falta registrada."
+            : "Aula agendada.",
+      );
     },
     onError: (error) => toast.error(getErrorMessage(error, "Nao foi possivel agendar a aula.")),
   });
@@ -210,7 +231,15 @@ function Schedule() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, input }: { id: string; input: LessonInput }) => updateLesson(id, input),
+    mutationFn: ({
+      id,
+      input,
+      createMakeupForAbsence = false,
+    }: {
+      id: string;
+      input: LessonInput;
+      createMakeupForAbsence?: boolean;
+    }) => updateLesson(id, input, createMakeupForAbsence),
     onSuccess: async () => {
       await invalidateSchedule(queryClient);
       setIsFormOpen(false);
@@ -221,8 +250,15 @@ function Schedule() {
   });
 
   const statusMutation = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: LessonStatus }) =>
-      updateLessonStatus(id, status),
+    mutationFn: ({
+      id,
+      status,
+      createMakeupForAbsence = false,
+    }: {
+      id: string;
+      status: LessonStatus;
+      createMakeupForAbsence?: boolean;
+    }) => updateLessonStatus(id, status, createMakeupForAbsence),
     onSuccess: async (_data, variables) => {
       await invalidateSchedule(queryClient);
       setSelected((lesson) =>
@@ -329,11 +365,57 @@ function Schedule() {
   function saveLesson() {
     const input = buildLessonInput(form);
     if (editingLessonId) {
+      const previousLesson = lessons.find((lesson) => lesson.id === editingLessonId);
+
+      if (input.status === "absence" && previousLesson?.status !== "absence") {
+        setPendingAbsenceDecision({ type: "update", id: editingLessonId, input });
+        return;
+      }
+
       updateMutation.mutate({ id: editingLessonId, input });
       return;
     }
 
-    createMutation.mutate(input);
+    if (input.status === "absence") {
+      setPendingAbsenceDecision({ type: "create", input });
+      return;
+    }
+
+    createMutation.mutate({ input, createMakeupForAbsence: false });
+  }
+
+  function requestStatusChange(lesson: Lesson, status: LessonStatus) {
+    if (status === "absence" && lesson.status !== "absence") {
+      setPendingAbsenceDecision({ type: "status", lesson, status });
+      return;
+    }
+
+    statusMutation.mutate({ id: lesson.id, status });
+  }
+
+  function resolveAbsenceDecision(createMakeupForAbsence: boolean) {
+    if (!pendingAbsenceDecision) return;
+
+    if (pendingAbsenceDecision.type === "create") {
+      createMutation.mutate({
+        input: pendingAbsenceDecision.input,
+        createMakeupForAbsence,
+      });
+    } else if (pendingAbsenceDecision.type === "update") {
+      updateMutation.mutate({
+        id: pendingAbsenceDecision.id,
+        input: pendingAbsenceDecision.input,
+        createMakeupForAbsence,
+      });
+    } else {
+      statusMutation.mutate({
+        id: pendingAbsenceDecision.lesson.id,
+        status: pendingAbsenceDecision.status,
+        createMakeupForAbsence,
+      });
+    }
+
+    setPendingAbsenceDecision(null);
   }
 
   return (
@@ -439,8 +521,40 @@ function Schedule() {
         onClose={() => setSelected(null)}
         onEdit={openEdit}
         onRemove={(lessonId) => deleteMutation.mutate(lessonId)}
-        onStatusChange={(lesson, status) => statusMutation.mutate({ id: lesson.id, status })}
+        onStatusChange={requestStatusChange}
       />
+
+      <AlertDialog
+        open={pendingAbsenceDecision !== null}
+        onOpenChange={(open) => {
+          if (!open && !isBusy) {
+            setPendingAbsenceDecision(null);
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Deseja fazer reposicao desta aula?</AlertDialogTitle>
+            <AlertDialogDescription>
+              A aula sera marcada como falta. Se voce gerar a reposicao, ela ficara pendente no
+              perfil do aluno para escolher data e horario depois.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isBusy}>Cancelar</AlertDialogCancel>
+            <Button
+              variant="outline"
+              disabled={isBusy}
+              onClick={() => resolveAbsenceDecision(false)}
+            >
+              Nao gerar
+            </Button>
+            <AlertDialogAction disabled={isBusy} onClick={() => resolveAbsenceDecision(true)}>
+              Gerar reposicao
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog
         open={pendingMonthlyLessons !== null}
@@ -758,6 +872,14 @@ function LessonDetailsDialog({
                 >
                   <XCircle className="h-4 w-4" />
                   Cancelar
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => onStatusChange(lesson, "absence")}
+                >
+                  <UserX className="h-4 w-4" />
+                  Falta
                 </Button>
                 <Button variant="outline" disabled={busy} onClick={() => onEdit(lesson)}>
                   <Pencil className="h-4 w-4" />

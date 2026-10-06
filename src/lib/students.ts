@@ -137,6 +137,8 @@ export type PaymentInput = {
 export type MakeupLesson = {
   id: string;
   student_id: string;
+  original_lesson_id: string | null;
+  makeup_lesson_id: string | null;
   original_date: string;
   scheduled_date: string | null;
   status: MakeupStatus;
@@ -301,6 +303,19 @@ export async function createLesson(input: LessonInput) {
   return data.id as string;
 }
 
+export async function createLessonWithAbsenceMakeup(
+  input: LessonInput,
+  createMakeupForAbsence: boolean,
+) {
+  const lessonId = await createLesson(input);
+
+  if (input.status === "absence" && createMakeupForAbsence) {
+    await createPendingMakeupForLesson(lessonId);
+  }
+
+  return lessonId;
+}
+
 export async function createLessonsSkippingExisting(
   inputs: LessonInput[],
 ): Promise<BulkLessonResult> {
@@ -355,20 +370,75 @@ export async function createLessonsSkippingExisting(
   };
 }
 
-export async function updateLesson(id: string, input: LessonInput) {
+export async function updateLesson(
+  id: string,
+  input: LessonInput,
+  createMakeupForAbsence = false,
+) {
   const { error } = await supabase.from("lessons").update(input).eq("id", id);
 
   if (error) throw error;
 
+  if (input.status === "absence" && createMakeupForAbsence) {
+    await createPendingMakeupForLesson(id);
+  }
+
+  if (input.status === "completed") {
+    await completeMakeupForLesson(id);
+  }
+
   await syncLessonWithGoogle("upsert", id);
 }
 
-export async function updateLessonStatus(id: string, status: LessonStatus) {
+export async function updateLessonStatus(
+  id: string,
+  status: LessonStatus,
+  createMakeupForAbsence = false,
+) {
   const { error } = await supabase.from("lessons").update({ status }).eq("id", id);
 
   if (error) throw error;
 
+  if (status === "absence" && createMakeupForAbsence) {
+    await createPendingMakeupForLesson(id);
+  }
+
+  if (status === "completed") {
+    await completeMakeupForLesson(id);
+  }
+
   await syncLessonWithGoogle("upsert", id);
+}
+
+export async function scheduleMakeupLesson(makeupId: string, input: LessonInput) {
+  const { data: makeup, error: makeupError } = await supabase
+    .from("makeup_lessons")
+    .select("makeup_lesson_id")
+    .eq("id", makeupId)
+    .single();
+
+  if (makeupError) throw makeupError;
+
+  const lessonInput = { ...input, status: "makeup" as const };
+  const lessonId = makeup.makeup_lesson_id as string | null;
+  const scheduledLessonId = lessonId ?? (await createLesson(lessonInput));
+
+  if (lessonId) {
+    await updateLesson(lessonId, lessonInput);
+  }
+
+  const { error } = await supabase
+    .from("makeup_lessons")
+    .update({
+      makeup_lesson_id: scheduledLessonId,
+      scheduled_date: input.start_time,
+      status: "pending",
+    })
+    .eq("id", makeupId);
+
+  if (error) throw error;
+
+  return scheduledLessonId;
 }
 
 export async function syncLessonsWithGoogleCalendar(
@@ -480,13 +550,60 @@ async function listInvoicePayments(invoiceIds: string[]) {
 async function listStudentMakeups(studentId: string) {
   const { data, error } = await supabase
     .from("makeup_lessons")
-    .select("id, student_id, original_date, scheduled_date, status, reason")
+    .select(
+      "id, student_id, original_lesson_id, makeup_lesson_id, original_date, scheduled_date, status, reason",
+    )
     .eq("student_id", studentId)
     .order("original_date", { ascending: false });
 
   if (error) throw error;
 
   return (data ?? []) as MakeupLesson[];
+}
+
+async function createPendingMakeupForLesson(lessonId: string) {
+  const { data: existing, error: existingError } = await supabase
+    .from("makeup_lessons")
+    .select("id")
+    .eq("original_lesson_id", lessonId)
+    .maybeSingle();
+
+  if (existingError) throw existingError;
+  if (existing) return existing.id as string;
+
+  const { data: lesson, error: lessonError } = await supabase
+    .from("lessons")
+    .select("id, student_id, start_time")
+    .eq("id", lessonId)
+    .single();
+
+  if (lessonError) throw lessonError;
+
+  const { data, error } = await supabase
+    .from("makeup_lessons")
+    .insert({
+      student_id: lesson.student_id,
+      original_lesson_id: lesson.id,
+      original_date: lesson.start_time,
+      status: "pending",
+      reason: "Falta marcada na agenda",
+    })
+    .select("id")
+    .single();
+
+  if (error) throw error;
+
+  return data.id as string;
+}
+
+async function completeMakeupForLesson(lessonId: string) {
+  const { error } = await supabase
+    .from("makeup_lessons")
+    .update({ status: "completed" })
+    .eq("makeup_lesson_id", lessonId)
+    .neq("status", "canceled");
+
+  if (error) throw error;
 }
 
 async function listStudentMaterials(studentId: string) {

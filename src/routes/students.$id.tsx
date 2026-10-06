@@ -4,6 +4,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import {
   ArrowLeft,
   Calendar,
+  CalendarPlus,
   Edit,
   FileText,
   Loader2,
@@ -52,11 +53,13 @@ import {
   materialTypeLabels,
   paymentMethodLabels,
   paymentMethodOptions,
+  scheduleMakeupLesson,
   setStudentActive,
   updateStudent,
   type Invoice,
   type InvoiceStatus,
   type Level,
+  type MakeupLesson,
   type Payment,
   type PaymentMethod,
   type PaymentInput,
@@ -74,6 +77,7 @@ function StudentProfile() {
   const queryClient = useQueryClient();
   const [editOpen, setEditOpen] = useState(false);
   const [paymentInvoiceId, setPaymentInvoiceId] = useState<string | null>(null);
+  const [makeupToSchedule, setMakeupToSchedule] = useState<MakeupLesson | null>(null);
 
   const profileQuery = useQuery({
     queryKey: ["student-profile", id],
@@ -125,6 +129,28 @@ function StudentProfile() {
     },
     onError: (error) => {
       toast.error(getMutationErrorMessage(error, "Nao foi possivel registrar o pagamento."));
+    },
+  });
+
+  const scheduleMakeupMutation = useMutation({
+    mutationFn: ({
+      makeupId,
+      input,
+    }: {
+      makeupId: string;
+      input: Parameters<typeof scheduleMakeupLesson>[1];
+    }) => scheduleMakeupLesson(makeupId, input),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["student-profile", id] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+        queryClient.invalidateQueries({ queryKey: ["schedule-lessons"] }),
+      ]);
+      setMakeupToSchedule(null);
+      toast.success("Reposicao agendada.");
+    },
+    onError: (error) => {
+      toast.error(getMutationErrorMessage(error, "Nao foi possivel agendar a reposicao."));
     },
   });
 
@@ -214,6 +240,30 @@ function StudentProfile() {
     };
 
     paymentMutation.mutate(input);
+  }
+
+  function handleScheduleMakeup(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!makeupToSchedule) return;
+
+    const form = new FormData(event.currentTarget);
+    const date = getRequiredString(form, "date");
+    const startTime = getRequiredString(form, "start_time");
+    const duration = Number(form.get("duration"));
+    const startDate = buildDateTime(date, startTime);
+    const endDate = new Date(startDate.getTime() + duration * 60 * 1000);
+
+    scheduleMakeupMutation.mutate({
+      makeupId: makeupToSchedule.id,
+      input: {
+        student_id: makeupToSchedule.student_id,
+        start_time: startDate.toISOString(),
+        end_time: endDate.toISOString(),
+        duration_minutes: duration,
+        status: "makeup",
+        notes: getOptionalString(form, "notes"),
+      },
+    });
   }
 
   return (
@@ -466,15 +516,32 @@ function StudentProfile() {
               {makeups.map((makeup) => (
                 <div
                   key={makeup.id}
-                  className="flex items-center justify-between rounded-md border border-border p-3 text-sm"
+                  className="flex flex-col gap-3 rounded-md border border-border p-3 text-sm sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <span>
-                    Original: {formatDate(makeup.original_date)}
-                    {makeup.reason ? ` - Motivo: ${makeup.reason}` : ""}
-                  </span>
-                  <Badge variant={makeup.status === "pending" ? "outline" : "secondary"}>
-                    {makeupStatusLabels[makeup.status]}
-                  </Badge>
+                  <div>
+                    <p className="font-medium">Original: {formatDate(makeup.original_date)}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {makeup.scheduled_date
+                        ? `Agendada para ${formatDate(makeup.scheduled_date)} - ${formatTime(makeup.scheduled_date)}`
+                        : "Ainda sem data de reposicao"}
+                      {makeup.reason ? ` - ${makeup.reason}` : ""}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                    <Badge variant={makeup.status === "pending" ? "outline" : "secondary"}>
+                      {makeupStatusLabels[makeup.status]}
+                    </Badge>
+                    {makeup.status === "pending" && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setMakeupToSchedule(makeup)}
+                      >
+                        <CalendarPlus className="h-4 w-4" />
+                        {makeup.scheduled_date ? "Reagendar" : "Agendar"}
+                      </Button>
+                    )}
+                  </div>
                 </div>
               ))}
             </CardContent>
@@ -535,6 +602,25 @@ function StudentProfile() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      <Dialog open={!!makeupToSchedule} onOpenChange={(open) => !open && setMakeupToSchedule(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Agendar reposicao</DialogTitle>
+            <DialogDescription>
+              Escolha quando a aula pendente sera feita. A aula original foi em{" "}
+              {makeupToSchedule ? formatDate(makeupToSchedule.original_date) : ""}.
+            </DialogDescription>
+          </DialogHeader>
+          {makeupToSchedule && (
+            <MakeupScheduleForm
+              makeup={makeupToSchedule}
+              onSubmit={handleScheduleMakeup}
+              submitting={scheduleMakeupMutation.isPending}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -665,6 +751,71 @@ function PaymentForm({
         <Button type="submit" disabled={submitting}>
           {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
           Registrar pagamento
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+function MakeupScheduleForm({
+  makeup,
+  onSubmit,
+  submitting,
+}: {
+  makeup: MakeupLesson;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  submitting: boolean;
+}) {
+  const defaultDate = makeup.scheduled_date
+    ? toInputDate(new Date(makeup.scheduled_date))
+    : getTodayInputDate();
+  const defaultTime = makeup.scheduled_date
+    ? toInputTime(new Date(makeup.scheduled_date))
+    : toInputTime(new Date(makeup.original_date));
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Field label="Data" htmlFor="makeup_date">
+          <Input id="makeup_date" name="date" type="date" defaultValue={defaultDate} required />
+        </Field>
+        <Field label="Horario" htmlFor="makeup_start_time">
+          <Input
+            id="makeup_start_time"
+            name="start_time"
+            type="time"
+            step="900"
+            defaultValue={defaultTime}
+            required
+          />
+        </Field>
+        <Field label="Duracao" htmlFor="makeup_duration">
+          <Select name="duration" defaultValue="60" required>
+            <SelectTrigger id="makeup_duration">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {["45", "60", "90", "120"].map((duration) => (
+                <SelectItem key={duration} value={duration}>
+                  {duration} minutos
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      </div>
+      <Field label="Observacoes" htmlFor="makeup_notes">
+        <Textarea
+          id="makeup_notes"
+          name="notes"
+          rows={3}
+          defaultValue={`Reposicao da aula de ${formatDate(makeup.original_date)}`}
+        />
+      </Field>
+      <DialogFooter>
+        <Button type="submit" disabled={submitting}>
+          {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+          Agendar reposicao
         </Button>
       </DialogFooter>
     </form>
@@ -860,6 +1011,22 @@ function getTodayInputDate() {
   return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(
     today.getDate(),
   ).padStart(2, "0")}`;
+}
+
+function buildDateTime(date: string, time: string) {
+  const [year, month, day] = date.split("-").map(Number);
+  const [hours, minutes] = time.split(":").map(Number);
+  return new Date(year!, month! - 1, day!, hours, minutes, 0, 0);
+}
+
+function toInputDate(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
+    date.getDate(),
+  ).padStart(2, "0")}`;
+}
+
+function toInputTime(date: Date) {
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
 async function invalidateStudentData(
