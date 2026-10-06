@@ -118,6 +118,7 @@ Implemented:
 - Real students list/profile using `students`.
 - Student create/edit/active toggle.
 - Invoice creation from student profile and financial page.
+- Invoice deletion from the financial page with confirmation; deleting an invoice removes its linked payments through the existing database cascade.
 - Recurring invoice creation from the new student flow: after a student is created, the UI asks whether to launch recurring invoices and can create the next 12 monthly invoices in `invoices`.
 - Payment registration against invoices.
 - Real dashboard data from Supabase.
@@ -184,4 +185,4 @@ Important Notes:
 - Teacher profile reads and writes use `src/lib/teachers.ts`; profile creation should not overwrite saved teacher preferences after the row exists.
 
 ACTUAL COMMIT:
-1450149 Reduce schedule calendar size
+e04ba9a Allow deleting financial invoices
