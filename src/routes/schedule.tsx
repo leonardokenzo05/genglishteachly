@@ -522,7 +522,7 @@ function ScheduleGrid({
   return (
     <Card>
       <CardHeader className="border-b pb-3">
-        <div className="grid grid-cols-[4.5rem_repeat(7,minmax(8rem,1fr))] items-end gap-2 overflow-x-auto">
+        <div className="grid grid-cols-[3.5rem_repeat(7,minmax(6rem,1fr))] items-end gap-1.5 overflow-x-auto">
           <div />
           {days.map((day) => {
             const isToday = sameDay(day, today);
@@ -530,7 +530,7 @@ function ScheduleGrid({
               <button
                 key={day.toISOString()}
                 onClick={() => onCreate(day)}
-                className={`rounded-md border px-3 py-2 text-left transition hover:bg-accent ${
+                className={`rounded-md border px-2 py-1.5 text-left transition hover:bg-accent ${
                   isToday ? "border-primary bg-primary/5" : "border-transparent"
                 }`}
               >
@@ -546,13 +546,13 @@ function ScheduleGrid({
         </div>
       </CardHeader>
       <CardContent className="overflow-x-auto p-0">
-        <div className="min-w-[980px]">
+        <div className="min-w-[735px]">
           {timeSlots.map((slot) => (
             <div
               key={slot}
-              className="grid min-h-24 grid-cols-[4.5rem_repeat(7,minmax(8rem,1fr))] border-b last:border-b-0"
+              className="grid min-h-[4.5rem] grid-cols-[3.5rem_repeat(7,minmax(6rem,1fr))] border-b last:border-b-0"
             >
-              <div className="border-r px-3 py-3 text-xs font-medium text-muted-foreground">
+              <div className="border-r px-2 py-2 text-xs font-medium text-muted-foreground">
                 {slot}
               </div>
               {days.map((day, dayIndex) => {
@@ -563,7 +563,7 @@ function ScheduleGrid({
                   <button
                     key={`${day.toISOString()}-${slot}`}
                     onClick={() => onCreate(day, slot)}
-                    className="min-h-24 border-r p-2 text-left transition hover:bg-accent/50 last:border-r-0"
+                    className="min-h-[4.5rem] border-r p-1.5 text-left transition hover:bg-accent/50 last:border-r-0"
                   >
                     <div className="space-y-2">
                       {slotLessons.map((lesson) => {
