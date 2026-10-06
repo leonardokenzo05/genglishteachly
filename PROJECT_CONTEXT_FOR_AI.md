@@ -125,6 +125,8 @@ Implemented:
 - Real financial page with filters and payment registration.
 - Real schedule page using `students` and `lessons`.
 - Lesson creation, editing, deletion, and status updates in Supabase.
+- Absence-to-makeup flow implemented in commit `0feda1c`: when a teacher marks a lesson as `absence`, the schedule asks whether to generate a pending makeup; accepting creates a `makeup_lessons` row linked to the original lesson, declining only records the absence.
+- Pending makeups can be scheduled from the student profile schedule tab; scheduling creates or updates a linked `lessons` row with status `makeup`, stores `scheduled_date`, and keeps the makeup pending until the linked makeup lesson is marked completed.
 - Monthly lesson scheduling from the schedule page: after creating a lesson manually, the UI asks whether to repeat it on the same weekday/time for the remaining dates in that month.
 - Bulk monthly lesson creation skips existing lessons for the same student/start time and reports Google Calendar sync results.
 - Real materials page using Supabase `material_folders`, `materials`, and private Storage uploads.
@@ -150,6 +152,7 @@ Implemented:
 - If Google returns `invalid_grant`, `google-calendar-sync` deletes the invalid `google_connections` row and tells the user to reconnect Google Calendar in Settings.
 - Edge Functions deployed to Supabase project `chtweibzpcdlotclymos`: `google-auth-start`, `google-auth-callback`, `google-status`, `google-disconnect`, and `google-calendar-sync`.
 - Schedule weekly calendar grid was visually reduced by about 25% in commit `1450149` by tightening the grid column widths, row heights, and internal spacing.
+- Makeup flow commit: `0feda1c` (`Add absence makeup scheduling flow`).
 
 Still Mocked / Pending:
 
@@ -185,4 +188,4 @@ Important Notes:
 - Teacher profile reads and writes use `src/lib/teachers.ts`; profile creation should not overwrite saved teacher preferences after the row exists.
 
 ACTUAL COMMIT:
-e04ba9a Allow deleting financial invoices
+0feda1c Add absence makeup scheduling flow
