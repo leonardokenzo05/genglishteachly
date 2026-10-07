@@ -14,10 +14,22 @@ import {
   Plus,
   Presentation,
   Search,
+  Trash2,
   Upload,
 } from "lucide-react";
 
 import { PageHeader } from "@/components/layout/PageHeader";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -34,6 +46,7 @@ import {
 import {
   createMaterial,
   createMaterialFolder,
+  deleteMaterial,
   getMaterialDownloadUrl,
   listMaterialFolders,
   listMaterials,
@@ -144,6 +157,24 @@ function Materials() {
     onError: (error) => {
       console.error("Could not save material", error);
       toast.error(getErrorMessage(error, "Nao foi possivel salvar o material."));
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (material: Material) => deleteMaterial(material.id),
+    onSuccess: async ({ fileCleanupFailed }) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["materials"] }),
+        queryClient.invalidateQueries({ queryKey: ["student-profile"] }),
+      ]);
+      if (fileCleanupFailed) {
+        toast.warning("Material excluído, mas não foi possível apagar o arquivo do armazenamento.");
+      } else {
+        toast.success("Material excluído.");
+      }
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error, "Não foi possível excluir o material."));
     },
   });
 
@@ -305,6 +336,11 @@ function Materials() {
                   key={material.id}
                   material={material}
                   folder={getFolder(folders, material.folder_id)}
+                  deleteBusy={deleteMutation.isPending}
+                  deleting={
+                    deleteMutation.isPending && deleteMutation.variables?.id === material.id
+                  }
+                  onDelete={() => deleteMutation.mutate(material)}
                 />
               ))}
             </div>
@@ -415,7 +451,19 @@ function FolderButton({
   );
 }
 
-function MaterialCard({ material, folder }: { material: Material; folder?: MaterialFolder }) {
+function MaterialCard({
+  material,
+  folder,
+  deleteBusy,
+  deleting,
+  onDelete,
+}: {
+  material: Material;
+  folder?: MaterialFolder;
+  deleteBusy: boolean;
+  deleting: boolean;
+  onDelete: () => void;
+}) {
   const [opening, setOpening] = useState(false);
   const Icon = typeIcon[material.type] ?? FileText;
 
@@ -448,9 +496,7 @@ function MaterialCard({ material, folder }: { material: Material; folder?: Mater
         </div>
         <h3 className="line-clamp-2 text-sm font-semibold">{material.title}</h3>
         {material.description && (
-          <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
-            {material.description}
-          </p>
+          <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{material.description}</p>
         )}
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
           <Badge variant="secondary" className="max-w-full text-[10px]">
@@ -464,10 +510,52 @@ function MaterialCard({ material, folder }: { material: Material; folder?: Mater
         </div>
         <div className="mt-3 flex items-center justify-between gap-3">
           <p className="text-[10px] text-muted-foreground">{formatBytes(material.size_bytes)}</p>
-          <Button variant="outline" size="sm" onClick={openMaterial} disabled={opening}>
-            {opening ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-            Abrir
-          </Button>
+          <div className="flex items-center gap-1">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={openMaterial}
+              disabled={opening || deleting}
+            >
+              {opening ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Download className="h-3.5 w-3.5" />
+              )}
+              Abrir
+            </Button>
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  disabled={deleteBusy}
+                  aria-label={`Excluir ${material.title}`}
+                >
+                  {deleting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-4 w-4" />
+                  )}
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Excluir este material?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    “{material.title}” será excluído permanentemente.
+                    {material.file_path ? " O arquivo enviado também será apagado." : ""}
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel disabled={deleting}>Cancelar</AlertDialogCancel>
+                  <AlertDialogAction disabled={deleting} onClick={onDelete}>
+                    Excluir
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </div>
         </div>
       </CardContent>
     </Card>
@@ -685,7 +773,9 @@ function EmptyState({
   return (
     <div className="grid min-h-72 place-items-center rounded-lg border bg-background p-8 text-center">
       <div>
-        <Icon className={`mx-auto h-9 w-9 text-muted-foreground ${spinning ? "animate-spin" : ""}`} />
+        <Icon
+          className={`mx-auto h-9 w-9 text-muted-foreground ${spinning ? "animate-spin" : ""}`}
+        />
         <p className="mt-3 font-medium">{title}</p>
         {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
       </div>

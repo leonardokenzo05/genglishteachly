@@ -117,6 +117,28 @@ export async function createMaterial(input: MaterialInput) {
   return data.id as string;
 }
 
+export async function deleteMaterial(materialId: string) {
+  const user = await getCurrentUser();
+  const { data, error } = await supabase
+    .from("materials")
+    .delete()
+    .eq("id", materialId)
+    .eq("teacher_id", user.id)
+    .select("file_path")
+    .single();
+
+  if (error) throw error;
+
+  if (data.file_path) {
+    const { error: storageError } = await supabase.storage
+      .from(materialsBucket)
+      .remove([data.file_path]);
+    if (storageError) return { fileCleanupFailed: true };
+  }
+
+  return { fileCleanupFailed: false };
+}
+
 export async function getMaterialDownloadUrl(material: Material) {
   if (material.external_url) return material.external_url;
   if (!material.file_path) return null;
