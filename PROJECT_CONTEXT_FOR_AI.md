@@ -152,6 +152,7 @@ Implemented:
 - If Google returns `invalid_grant`, `google-calendar-sync` deletes the invalid `google_connections` row and tells the user to reconnect Google Calendar in Settings.
 - Edge Functions deployed to Supabase project `chtweibzpcdlotclymos`: `google-auth-start`, `google-auth-callback`, `google-status`, `google-disconnect`, and `google-calendar-sync`.
 - Schedule weekly calendar grid was visually reduced by about 25% in commit `1450149` by tightening the grid column widths, row heights, and internal spacing.
+- Schedule grid now shows only hours containing lessons in the open week, sorted chronologically, including lessons before 07:00. Empty hours no longer add tall rows; occupied rows are more compact. Weeks without lessons show an empty state, while new lessons can still be created from the day header or "Nova aula". Implemented in commit `078a7f3`.
 - Makeup flow commit: `0feda1c` (`Add absence makeup scheduling flow`).
 
 Still Mocked / Pending:
@@ -187,5 +188,5 @@ Important Notes:
 - Reports use `src/lib/reports.ts` and `src/routes/reports.tsx`; no database script was required because the existing tables already support the current report metrics.
 - Teacher profile reads and writes use `src/lib/teachers.ts`; profile creation should not overwrite saved teacher preferences after the row exists.
 
-ACTUAL COMMIT:
-0feda1c Add absence makeup scheduling flow
+LATEST FEATURE COMMIT:
+078a7f3 Compact schedule grid around lesson hours
