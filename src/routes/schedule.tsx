@@ -87,10 +87,6 @@ type PendingAbsenceDecision =
   | { type: "status"; lesson: Lesson; status: LessonStatus };
 
 const dayMs = 24 * 60 * 60 * 1000;
-const timeSlots = Array.from(
-  { length: 15 },
-  (_, index) => `${String(index + 7).padStart(2, "0")}:00`,
-);
 const durationOptions = ["45", "60", "90", "120"];
 const statusOptions: LessonStatus[] = ["scheduled", "completed", "canceled", "makeup", "absence"];
 
@@ -633,6 +629,12 @@ function ScheduleGrid({
   onCreate: (day?: Date, slot?: string) => void;
   onSelect: (lesson: Lesson) => void;
 }) {
+  const timeSlots = Array.from(
+    new Set(lessonsByDay.flat().map((lesson) => new Date(lesson.start_time).getHours())),
+  )
+    .sort((left, right) => left - right)
+    .map((hour) => `${String(hour).padStart(2, "0")}:00`);
+
   return (
     <Card>
       <CardHeader className="border-b pb-3">
@@ -661,10 +663,15 @@ function ScheduleGrid({
       </CardHeader>
       <CardContent className="overflow-x-auto p-0">
         <div className="min-w-[735px]">
+          {timeSlots.length === 0 && (
+            <p className="px-4 py-6 text-center text-sm text-muted-foreground">
+              Nenhuma aula nesta semana. Clique em um dia ou em Nova aula para agendar.
+            </p>
+          )}
           {timeSlots.map((slot) => (
             <div
               key={slot}
-              className="grid min-h-[4.5rem] grid-cols-[3.5rem_repeat(7,minmax(6rem,1fr))] border-b last:border-b-0"
+              className="grid grid-cols-[3.5rem_repeat(7,minmax(6rem,1fr))] border-b last:border-b-0"
             >
               <div className="border-r px-2 py-2 text-xs font-medium text-muted-foreground">
                 {slot}
@@ -677,9 +684,9 @@ function ScheduleGrid({
                   <button
                     key={`${day.toISOString()}-${slot}`}
                     onClick={() => onCreate(day, slot)}
-                    className="min-h-[4.5rem] border-r p-1.5 text-left transition hover:bg-accent/50 last:border-r-0"
+                    className="min-h-14 border-r p-1 text-left transition hover:bg-accent/50 last:border-r-0"
                   >
-                    <div className="space-y-2">
+                    <div className="space-y-1">
                       {slotLessons.map((lesson) => {
                         const student = studentsById.get(lesson.student_id);
                         return (
@@ -697,7 +704,7 @@ function ScheduleGrid({
                                 onSelect(lesson);
                               }
                             }}
-                            className={`rounded-md border p-2 text-xs shadow-sm ${statusColors[lesson.status]}`}
+                            className={`rounded-md border p-1.5 text-xs shadow-sm ${statusColors[lesson.status]}`}
                           >
                             <div className="flex items-center justify-between gap-2">
                               <span className="font-semibold">{formatTime(lesson.start_time)}</span>
