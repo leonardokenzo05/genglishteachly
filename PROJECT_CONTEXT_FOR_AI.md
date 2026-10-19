@@ -131,6 +131,7 @@ Implemented:
 - Bulk monthly lesson creation skips existing lessons for the same student/start time and reports Google Calendar sync results.
 - Real materials page using Supabase `material_folders`, `materials`, and private Storage uploads.
 - Teacher-created material folders/subfolders with search and type filters.
+- Material folders and subfolders can be renamed or deleted from the Materials tree. Deletion requires confirmation; the database cascades deletion to descendant folders and sets their materials' `folder_id` to null, so materials remain in the library without a folder. Implemented in commit `8e1c0d49e5304f645f83eb6369b81cda14bf938a`.
 - Material deletion from the library is available with a confirmation dialog. It deletes the teacher-owned `materials` row, which cascades to student/lesson material links, and then removes an uploaded file from the private Storage bucket. If file cleanup fails, the UI warns that the material record was deleted but the file remains. Implemented in commit `69991b018cd2ba1bcd81036aab5daeac0891ada8`.
 - Real receipts page listing payment history from Supabase `payments` joined through `invoices` and `students`.
 - Receipt PDF generation on demand with `jspdf`, loaded dynamically only when the teacher clicks to generate/download.
@@ -190,4 +191,4 @@ Important Notes:
 - Teacher profile reads and writes use `src/lib/teachers.ts`; profile creation should not overwrite saved teacher preferences after the row exists.
 
 LATEST FEATURE COMMIT:
-69991b0 Add material deletion with confirmation
+8e1c0d49e5304f645f83eb6369b81cda14bf938a Add material folder rename and deletion
