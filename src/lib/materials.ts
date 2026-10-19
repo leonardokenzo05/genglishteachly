@@ -84,6 +84,34 @@ export async function createMaterialFolder(input: FolderInput) {
   return data.id as string;
 }
 
+export async function renameMaterialFolder(folderId: string, name: string) {
+  const user = await getCurrentUser();
+  const { data, error } = await supabase
+    .from("material_folders")
+    .update({ name: name.trim() })
+    .eq("id", folderId)
+    .eq("teacher_id", user.id)
+    .select("id")
+    .single();
+
+  if (error) throw error;
+  return data.id as string;
+}
+
+export async function deleteMaterialFolder(folderId: string) {
+  const user = await getCurrentUser();
+  const { data, error } = await supabase
+    .from("material_folders")
+    .delete()
+    .eq("id", folderId)
+    .eq("teacher_id", user.id)
+    .select("id")
+    .single();
+
+  if (error) throw error;
+  return data.id as string;
+}
+
 export async function createMaterial(input: MaterialInput) {
   const user = await getCurrentUser();
   await ensureTeacherProfile(user);

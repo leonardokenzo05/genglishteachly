@@ -11,6 +11,7 @@ import {
   FolderPlus,
   Link as LinkIcon,
   Loader2,
+  Pencil,
   Plus,
   Presentation,
   Search,
@@ -47,9 +48,11 @@ import {
   createMaterial,
   createMaterialFolder,
   deleteMaterial,
+  deleteMaterialFolder,
   getMaterialDownloadUrl,
   listMaterialFolders,
   listMaterials,
+  renameMaterialFolder,
   type Material,
   type MaterialFolder,
 } from "@/lib/materials";
@@ -97,6 +100,8 @@ function Materials() {
   const [typeFilter, setTypeFilter] = useState<"all" | MaterialType>("all");
   const [q, setQ] = useState("");
   const [folderDialogOpen, setFolderDialogOpen] = useState(false);
+  const [folderToRename, setFolderToRename] = useState<MaterialFolder | null>(null);
+  const [renameName, setRenameName] = useState("");
   const [materialDialogOpen, setMaterialDialogOpen] = useState(false);
   const [folderForm, setFolderForm] = useState<FolderForm>({
     name: "",
@@ -147,6 +152,38 @@ function Materials() {
     },
   });
 
+  const renameFolderMutation = useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) => renameMaterialFolder(id, name),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["material-folders"] });
+      setFolderToRename(null);
+      toast.success("Pasta renomeada.");
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error, "Não foi possível renomear a pasta."));
+    },
+  });
+
+  const deleteFolderMutation = useMutation({
+    mutationFn: (folderId: string) => deleteMaterialFolder(folderId),
+    onSuccess: async (_, folderId) => {
+      if (
+        selectedFolderId === folderId ||
+        getDescendantFolderIds(folders, folderId).includes(selectedFolderId)
+      ) {
+        setSelectedFolderId(allFoldersValue);
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["material-folders"] }),
+        queryClient.invalidateQueries({ queryKey: ["materials"] }),
+      ]);
+      toast.success("Pasta excluída.");
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error, "Não foi possível excluir a pasta."));
+    },
+  });
+
   const materialMutation = useMutation({
     mutationFn: createMaterial,
     onSuccess: async () => {
@@ -191,6 +228,17 @@ function Materials() {
       name,
       parent_id: folderForm.parentId === noFolderValue ? null : folderForm.parentId,
     });
+  }
+
+  function openRenameFolder(folder: MaterialFolder) {
+    setFolderToRename(folder);
+    setRenameName(folder.name);
+  }
+
+  function saveRenamedFolder() {
+    const name = renameName.trim();
+    if (!folderToRename || !name || name === folderToRename.name) return;
+    renameFolderMutation.mutate({ id: folderToRename.id, name });
   }
 
   function openMaterialDialog() {
@@ -261,6 +309,9 @@ function Materials() {
                 selectedFolderId={selectedFolderId}
                 onSelect={setSelectedFolderId}
                 onCreateSubfolder={openFolderDialog}
+                onRename={openRenameFolder}
+                onDelete={(folderId) => deleteFolderMutation.mutate(folderId)}
+                deleteBusy={deleteFolderMutation.isPending}
               />
             ))}
             {!isLoading && folders.length === 0 && (
@@ -357,6 +408,52 @@ function Materials() {
         onFormChange={setFolderForm}
         onSave={saveFolder}
       />
+      <Dialog open={!!folderToRename} onOpenChange={(open) => !open && setFolderToRename(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Renomear pasta</DialogTitle>
+          </DialogHeader>
+          <form
+            className="grid gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              saveRenamedFolder();
+            }}
+          >
+            <div className="grid gap-2">
+              <Label htmlFor="rename-folder-name">Nome</Label>
+              <Input
+                id="rename-folder-name"
+                autoFocus
+                maxLength={120}
+                value={renameName}
+                onChange={(event) => setRenameName(event.target.value)}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={renameFolderMutation.isPending}
+                onClick={() => setFolderToRename(null)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={
+                  !renameName.trim() ||
+                  renameName.trim() === folderToRename?.name ||
+                  renameFolderMutation.isPending
+                }
+              >
+                {renameFolderMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+                Salvar
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <MaterialFormDialog
         open={materialDialogOpen}
@@ -378,6 +475,9 @@ function FolderTree({
   selectedFolderId,
   onSelect,
   onCreateSubfolder,
+  onRename,
+  onDelete,
+  deleteBusy,
 }: {
   folder: MaterialFolder;
   folders: MaterialFolder[];
@@ -385,6 +485,9 @@ function FolderTree({
   selectedFolderId: string;
   onSelect: (folderId: string) => void;
   onCreateSubfolder: (parentId?: string) => void;
+  onRename: (folder: MaterialFolder) => void;
+  onDelete: (folderId: string) => void;
+  deleteBusy: boolean;
 }) {
   const children = folders.filter((item) => item.parent_id === folder.id);
   const count = countMaterialsInFolderTree(materials, folders, folder.id);
@@ -401,11 +504,54 @@ function FolderTree({
         <Button
           variant="ghost"
           size="icon"
-          className="h-7 w-7 opacity-0 group-hover:opacity-100"
+          className="h-7 w-7 shrink-0 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100"
           onClick={() => onCreateSubfolder(folder.id)}
+          aria-label={`Criar subpasta em ${folder.name}`}
         >
           <Plus className="h-3.5 w-3.5" />
         </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-7 w-7 shrink-0 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100"
+          onClick={() => onRename(folder)}
+          aria-label={`Renomear ${folder.name}`}
+        >
+          <Pencil className="h-3.5 w-3.5" />
+        </Button>
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 shrink-0 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100"
+              disabled={deleteBusy}
+              aria-label={`Excluir ${folder.name}`}
+            >
+              {deleteBusy ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Trash2 className="h-3.5 w-3.5" />
+              )}
+            </Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Excluir a pasta “{folder.name}”?</AlertDialogTitle>
+              <AlertDialogDescription>
+                A pasta e todas as suas subpastas serão excluídas.
+                {count > 0 &&
+                  ` ${count === 1 ? "O material dentro delas continuará" : `Os ${count} materiais dentro delas continuarão`} na biblioteca, sem pasta.`}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+              <AlertDialogAction onClick={() => onDelete(folder.id)}>
+                Excluir pasta
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
       {children.length > 0 && (
         <div className="ml-4 border-l pl-2">
@@ -418,6 +564,9 @@ function FolderTree({
               selectedFolderId={selectedFolderId}
               onSelect={onSelect}
               onCreateSubfolder={onCreateSubfolder}
+              onRename={onRename}
+              onDelete={onDelete}
+              deleteBusy={deleteBusy}
             />
           ))}
         </div>
