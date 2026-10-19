@@ -192,3 +192,9 @@ Important Notes:
 
 LATEST FEATURE COMMIT:
 8e1c0d49e5304f645f83eb6369b81cda14bf938a Add material folder rename and deletion
+
+## Documentation Update
+
+- Commit `b6aa40e` (`Add project README`) created the root `README.md` in Portuguese.
+- The README introduces GenGlish, summarizes the implemented teacher workflows and pending work, and documents local setup, Supabase configuration, optional Google Calendar/Meet integration, useful commands, and repository structure.
+- Keep the README aligned with the implemented product when major features or setup requirements change. `database/schema.sql` remains the source of truth for the physical database model.
