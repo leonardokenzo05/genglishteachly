@@ -158,6 +158,7 @@ Implemented:
 - Makeup flow commit: `0feda1c` (`Add absence makeup scheduling flow`).
 - Student deactivation cancels pending items (in `setStudentActive`, `src/lib/students.ts`), after a confirmation dialog on the student profile: future `scheduled`/`makeup` lessons become `canceled` (rows kept, Google Calendar events deleted), `pending` makeups become `canceled`, and `pending` invoices with no payment and `due_date` from today on become `canceled`. Past lessons, payments, and overdue or partial invoices are kept as history/receivables. Reactivating does not restore canceled items. Implemented in commit `e3234dd37308c69cfb71b8e00836b28cd15f305e`.
 - Login page (`src/routes/auth.tsx`) was redesigned: on desktop, a left hero panel with a fixed blue gradient (same in light and dark mode), dot texture, headline, three floating sample preview cards (next lesson, payment received, active students; demo data only), and a module list; on the right, a borderless form with mode-specific heading, icon inputs, password visibility toggle, and a sign-in/sign-up switch link. On mobile the hero is hidden and the logo sits above the form. Auth logic is unchanged. Implemented in commit `ea2885a4398f1cebce7ff96a5d3fed9c22dffbb7`. The next-lesson sample card shows student "Rafaela Oliveira" (card widened to `w-[22rem]` so the name fits), changed in commit `69d96943f33e4843ecd75fec9790d1f69308a755`.
+- Brand logo: a blue (`#2563eb`) speech bubble with a white "G" inside, replacing the old `GraduationCap` placeholder. Rendered by the shared `GenGlishLogo` component (`src/components/layout/GenGlishLogo.tsx`; bubble uses `currentColor`, the "G" color is the `letterColor` prop) in the sidebar header and on the login page (white bubble with blue "G" on the desktop hero, blue bubble on mobile). `public/favicon.svg` uses the same mark (`public/favicon.ico` is still the old image). Exported assets live in `brand/` (SVGs, PNGs for Instagram avatars, Google OAuth 120x120, Apple touch icon, horizontal lockups; see `brand/README.md`). Implemented in commit `8aa27609feb62d2844eafaa2be2dedf13cbd9495`.
 
 Still Mocked / Pending:
 
@@ -193,7 +194,7 @@ Important Notes:
 - Teacher profile reads and writes use `src/lib/teachers.ts`; profile creation should not overwrite saved teacher preferences after the row exists.
 
 LATEST FEATURE COMMIT:
-69d96943f33e4843ecd75fec9790d1f69308a755 Rename sample student on login preview card
+8aa27609feb62d2844eafaa2be2dedf13cbd9495 Add GenGlish speech-bubble logo and brand assets
 
 ## Documentation Update
 
