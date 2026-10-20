@@ -1,16 +1,35 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState, type FormEvent } from "react";
-import { AlertCircle, GraduationCap, Loader2, LogIn, UserPlus } from "lucide-react";
+import { useEffect, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
+import {
+  AlertCircle,
+  BarChart3,
+  BookOpen,
+  CalendarDays,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  GraduationCap,
+  Loader2,
+  Lock,
+  LogIn,
+  Mail,
+  Sparkles,
+  User,
+  UserPlus,
+  Users,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({ meta: [{ title: "Entrar - GenGlish" }] }),
@@ -25,6 +44,7 @@ function AuthPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     if (!loading && user) {
@@ -58,109 +78,263 @@ function AuthPage() {
     }
   }
 
+  const isSignIn = mode === "sign-in";
+
   return (
-    <div className="grid min-h-screen bg-background lg:grid-cols-[minmax(0,1fr)_440px]">
-      <section className="flex min-h-[320px] flex-col justify-between border-b border-border bg-primary p-8 text-primary-foreground lg:border-b-0 lg:border-r">
-        <div className="flex items-center gap-3">
-          <div className="grid h-10 w-10 place-items-center rounded-lg bg-primary-foreground text-primary">
-            <GraduationCap className="h-5 w-5" />
+    <div className="grid min-h-screen bg-background lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+      <section className="relative hidden overflow-hidden bg-[linear-gradient(135deg,oklch(0.5_0.19_255),oklch(0.32_0.15_268))] p-10 text-white lg:flex lg:flex-col lg:justify-between">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 opacity-[0.12] [background-image:radial-gradient(white_1px,transparent_1px)] [background-size:22px_22px] [mask-image:linear-gradient(to_bottom,black,transparent_85%)]"
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-[oklch(0.72_0.15_220)] opacity-40 blur-3xl"
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -bottom-32 -left-20 h-[28rem] w-[28rem] rounded-full bg-[oklch(0.6_0.2_300)] opacity-30 blur-3xl"
+        />
+
+        <div className="relative flex items-center gap-3">
+          <div className="grid h-11 w-11 place-items-center rounded-xl bg-white text-[oklch(0.45_0.19_258)] shadow-lg shadow-black/20">
+            <GraduationCap className="h-6 w-6" />
           </div>
           <div>
             <p className="text-lg font-semibold leading-none">GenGlish</p>
-            <p className="mt-1 text-sm text-primary-foreground/75">Teacher Suite</p>
+            <p className="mt-1 text-sm text-white/70">Teacher Suite</p>
           </div>
         </div>
 
-        <div className="max-w-xl">
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-            Centralize alunos, agenda e financeiro com seguranca desde o inicio.
-          </h1>
+        <div className="relative mx-auto w-full max-w-lg space-y-10">
+          <div className="space-y-4">
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium backdrop-blur">
+              <Sparkles className="h-3.5 w-3.5" />
+              Feito para professores de inglês
+            </span>
+            <h1 className="text-4xl font-semibold leading-tight tracking-tight xl:text-5xl">
+              Suas aulas, alunos e finanças em um só lugar.
+            </h1>
+            <p className="max-w-md text-base text-white/75">
+              Organize a agenda, acompanhe pagamentos e compartilhe materiais sem planilhas
+              espalhadas.
+            </p>
+          </div>
+
+          <div className="relative h-56">
+            <PreviewCard className="left-0 top-0 w-72 -rotate-2">
+              <div className="flex items-center gap-3">
+                <div className="grid h-10 w-10 place-items-center rounded-lg bg-[oklch(0.92_0.05_250)] text-[oklch(0.45_0.19_258)]">
+                  <CalendarDays className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs text-slate-500">Próxima aula · 14:00</p>
+                  <p className="truncate text-sm font-semibold text-slate-900">
+                    Conversation B2 — Ana Souza
+                  </p>
+                </div>
+              </div>
+            </PreviewCard>
+
+            <PreviewCard className="right-0 top-14 w-64 rotate-2">
+              <div className="flex items-center gap-3">
+                <div className="grid h-10 w-10 place-items-center rounded-lg bg-[oklch(0.93_0.06_160)] text-[oklch(0.5_0.13_160)]">
+                  <Wallet className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Pagamento recebido</p>
+                  <p className="text-sm font-semibold text-slate-900">R$ 320,00</p>
+                </div>
+                <CheckCircle2 className="ml-auto h-5 w-5 text-[oklch(0.6_0.15_160)]" />
+              </div>
+            </PreviewCard>
+
+            <PreviewCard className="bottom-0 left-10 w-72 -rotate-1">
+              <div className="flex items-center gap-3">
+                <div className="grid h-10 w-10 place-items-center rounded-lg bg-[oklch(0.94_0.05_70)] text-[oklch(0.6_0.14_60)]">
+                  <Users className="h-5 w-5" />
+                </div>
+                <div className="flex-1">
+                  <p className="text-xs text-slate-500">Alunos ativos</p>
+                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                    <div className="h-full w-3/4 rounded-full bg-[oklch(0.7_0.15_60)]" />
+                  </div>
+                </div>
+                <p className="text-sm font-semibold text-slate-900">24</p>
+              </div>
+            </PreviewCard>
+          </div>
+        </div>
+
+        <div className="relative flex flex-wrap gap-x-6 gap-y-2 text-sm text-white/70">
+          <span className="flex items-center gap-2">
+            <CalendarDays className="h-4 w-4" /> Agenda
+          </span>
+          <span className="flex items-center gap-2">
+            <Wallet className="h-4 w-4" /> Financeiro
+          </span>
+          <span className="flex items-center gap-2">
+            <BookOpen className="h-4 w-4" /> Materiais
+          </span>
+          <span className="flex items-center gap-2">
+            <BarChart3 className="h-4 w-4" /> Relatórios
+          </span>
         </div>
       </section>
 
-      <main className="flex items-center justify-center p-6">
-        <Card className="w-full max-w-md">
-          <CardHeader>
-            <CardTitle>Acesse sua conta</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {!isSupabaseConfigured && (
-              <Alert variant="destructive">
-                <AlertCircle className="h-4 w-4" />
-                <AlertTitle>Supabase nao configurado</AlertTitle>
-                <AlertDescription>
-                  Preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` no `.env` para testar
-                  login real.
-                </AlertDescription>
-              </Alert>
-            )}
+      <main className="relative flex items-center justify-center px-6 py-12 sm:px-10">
+        <div className="w-full max-w-sm space-y-8">
+          <div className="flex items-center gap-3 lg:hidden">
+            <div className="grid h-10 w-10 place-items-center rounded-xl bg-primary text-primary-foreground">
+              <GraduationCap className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-lg font-semibold leading-none">GenGlish</p>
+              <p className="mt-1 text-sm text-muted-foreground">Teacher Suite</p>
+            </div>
+          </div>
 
-            <Tabs value={mode} onValueChange={(value) => setMode(value as typeof mode)}>
-              <TabsList className="grid w-full grid-cols-2">
-                <TabsTrigger value="sign-in">Entrar</TabsTrigger>
-                <TabsTrigger value="sign-up">Criar conta</TabsTrigger>
-              </TabsList>
+          <div className="space-y-2">
+            <h2 className="text-3xl font-semibold tracking-tight">
+              {isSignIn ? "Bem-vindo de volta" : "Crie sua conta"}
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              {isSignIn
+                ? "Entre com seu email e senha para continuar."
+                : "Leva menos de um minuto para começar."}
+            </p>
+          </div>
 
-              <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-                <TabsContent value="sign-up" className="m-0">
-                  <div className="space-y-2">
-                    <Label htmlFor="name">Nome</Label>
-                    <Input
-                      id="name"
-                      autoComplete="name"
-                      value={name}
-                      onChange={(event) => setName(event.target.value)}
-                      required={mode === "sign-up"}
-                    />
-                  </div>
-                </TabsContent>
+          {!isSupabaseConfigured && (
+            <Alert variant="destructive">
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>Supabase nao configurado</AlertTitle>
+              <AlertDescription>
+                Preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` no `.env` para testar login
+                real.
+              </AlertDescription>
+            </Alert>
+          )}
 
-                <TabsContent value="sign-in" className="m-0" />
+          <Tabs value={mode} onValueChange={(value) => setMode(value as typeof mode)}>
+            <TabsList className="grid h-11 w-full grid-cols-2">
+              <TabsTrigger value="sign-in">Entrar</TabsTrigger>
+              <TabsTrigger value="sign-up">Criar conta</TabsTrigger>
+            </TabsList>
 
+            <form onSubmit={handleSubmit} className="mt-6 space-y-5">
+              <TabsContent value="sign-up" className="m-0">
                 <div className="space-y-2">
-                  <Label htmlFor="email">Email</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    autoComplete="email"
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                    required
+                  <Label htmlFor="name">Nome</Label>
+                  <IconInput
+                    icon={User}
+                    id="name"
+                    autoComplete="name"
+                    placeholder="Seu nome completo"
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    required={mode === "sign-up"}
                   />
                 </div>
+              </TabsContent>
 
-                <div className="space-y-2">
-                  <Label htmlFor="password">Senha</Label>
-                  <Input
+              <TabsContent value="sign-in" className="m-0" />
+
+              <div className="space-y-2">
+                <Label htmlFor="email">Email</Label>
+                <IconInput
+                  icon={Mail}
+                  id="email"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="voce@exemplo.com"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="password">Senha</Label>
+                <div className="relative">
+                  <IconInput
+                    icon={Lock}
                     id="password"
-                    type="password"
-                    autoComplete={mode === "sign-in" ? "current-password" : "new-password"}
+                    type={showPassword ? "text" : "password"}
+                    autoComplete={isSignIn ? "current-password" : "new-password"}
+                    placeholder={isSignIn ? "Sua senha" : "Mínimo de 6 caracteres"}
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
                     minLength={6}
                     required
+                    className="pr-10"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((value) => !value)}
+                    className="absolute inset-y-0 right-0 grid w-10 place-items-center text-muted-foreground transition-colors hover:text-foreground"
+                    aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
                 </div>
+              </div>
 
-                <Button
-                  type="submit"
-                  className="w-full"
-                  disabled={submitting || loading || !isSupabaseConfigured}
-                >
-                  {submitting ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : mode === "sign-in" ? (
-                    <LogIn className="h-4 w-4" />
-                  ) : (
-                    <UserPlus className="h-4 w-4" />
-                  )}
-                  {mode === "sign-in" ? "Entrar" : "Criar conta"}
-                </Button>
-              </form>
-            </Tabs>
-          </CardContent>
-        </Card>
+              <Button
+                type="submit"
+                className="h-11 w-full text-base shadow-md shadow-primary/20"
+                disabled={submitting || loading || !isSupabaseConfigured}
+              >
+                {submitting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : isSignIn ? (
+                  <LogIn className="h-4 w-4" />
+                ) : (
+                  <UserPlus className="h-4 w-4" />
+                )}
+                {isSignIn ? "Entrar" : "Criar conta"}
+              </Button>
+            </form>
+          </Tabs>
+
+          <p className="text-center text-sm text-muted-foreground">
+            {isSignIn ? "Ainda não tem conta? " : "Já tem uma conta? "}
+            <button
+              type="button"
+              onClick={() => setMode(isSignIn ? "sign-up" : "sign-in")}
+              className="font-medium text-primary underline-offset-4 hover:underline"
+            >
+              {isSignIn ? "Criar conta" : "Entrar"}
+            </button>
+          </p>
+        </div>
       </main>
+    </div>
+  );
+}
+
+function PreviewCard({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <div
+      className={cn(
+        "absolute rounded-2xl border border-white/40 bg-white/95 p-4 shadow-2xl shadow-black/25 backdrop-blur",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+function IconInput({
+  icon: Icon,
+  className,
+  ...props
+}: ComponentProps<typeof Input> & { icon: LucideIcon }) {
+  return (
+    <div className="relative">
+      <Icon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      <Input className={cn("h-11 pl-10", className)} {...props} />
     </div>
   );
 }
