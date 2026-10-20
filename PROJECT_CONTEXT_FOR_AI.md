@@ -157,6 +157,7 @@ Implemented:
 - Schedule grid now shows only hours containing lessons in the open week, sorted chronologically, including lessons before 07:00. Empty hours no longer add tall rows; occupied rows are more compact. Weeks without lessons show an empty state, while new lessons can still be created from the day header or "Nova aula". Implemented in commit `078a7f3`.
 - Makeup flow commit: `0feda1c` (`Add absence makeup scheduling flow`).
 - Student deactivation cancels pending items (in `setStudentActive`, `src/lib/students.ts`), after a confirmation dialog on the student profile: future `scheduled`/`makeup` lessons become `canceled` (rows kept, Google Calendar events deleted), `pending` makeups become `canceled`, and `pending` invoices with no payment and `due_date` from today on become `canceled`. Past lessons, payments, and overdue or partial invoices are kept as history/receivables. Reactivating does not restore canceled items. Implemented in commit `e3234dd37308c69cfb71b8e00836b28cd15f305e`.
+- Login page (`src/routes/auth.tsx`) was redesigned: on desktop, a left hero panel with a fixed blue gradient (same in light and dark mode), dot texture, headline, three floating sample preview cards (next lesson, payment received, active students; demo data only), and a module list; on the right, a borderless form with mode-specific heading, icon inputs, password visibility toggle, and a sign-in/sign-up switch link. On mobile the hero is hidden and the logo sits above the form. Auth logic is unchanged. Implemented in commit `ea2885a4398f1cebce7ff96a5d3fed9c22dffbb7`.
 
 Still Mocked / Pending:
 
@@ -192,7 +193,7 @@ Important Notes:
 - Teacher profile reads and writes use `src/lib/teachers.ts`; profile creation should not overwrite saved teacher preferences after the row exists.
 
 LATEST FEATURE COMMIT:
-e3234dd37308c69cfb71b8e00836b28cd15f305e Cancel pending items when deactivating a student
+ea2885a4398f1cebce7ff96a5d3fed9c22dffbb7 Redesign login page
 
 ## Documentation Update
 
