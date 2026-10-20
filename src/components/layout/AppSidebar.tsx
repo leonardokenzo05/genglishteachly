@@ -9,7 +9,6 @@ import {
   BarChart3,
   Receipt,
   Settings,
-  GraduationCap,
   LogOut,
 } from "lucide-react";
 import {
@@ -27,6 +26,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { GenGlishLogo } from "@/components/layout/GenGlishLogo";
 import { useAuth } from "@/lib/auth";
 import { initials } from "@/lib/format";
 import { getTeacherProfile } from "@/lib/teachers";
@@ -72,9 +72,7 @@ export function AppSidebar() {
     <Sidebar collapsible="icon">
       <SidebarHeader className="border-b border-sidebar-border">
         <div className="flex items-center gap-2 px-2 py-2">
-          <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
-            <GraduationCap className="h-4 w-4" />
-          </div>
+          <GenGlishLogo className="h-8 w-8 shrink-0 text-primary" />
           {!collapsed && (
             <div className="flex flex-col leading-tight">
               <span className="text-sm font-semibold">GenGlish</span>

@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
-  GraduationCap,
   Loader2,
   Lock,
   LogIn,
@@ -23,6 +22,7 @@ import {
 import { toast } from "sonner";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { GenGlishLogo } from "@/components/layout/GenGlishLogo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -97,9 +97,10 @@ function AuthPage() {
         />
 
         <div className="relative flex items-center gap-3">
-          <div className="grid h-11 w-11 place-items-center rounded-xl bg-white text-[oklch(0.45_0.19_258)] shadow-lg shadow-black/20">
-            <GraduationCap className="h-6 w-6" />
-          </div>
+          <GenGlishLogo
+            className="h-11 w-11 text-white drop-shadow-lg"
+            letterColor="oklch(0.45 0.19 258)"
+          />
           <div>
             <p className="text-lg font-semibold leading-none">GenGlish</p>
             <p className="mt-1 text-sm text-white/70">Teacher Suite</p>
@@ -185,9 +186,7 @@ function AuthPage() {
       <main className="relative flex items-center justify-center px-6 py-12 sm:px-10">
         <div className="w-full max-w-sm space-y-8">
           <div className="flex items-center gap-3 lg:hidden">
-            <div className="grid h-10 w-10 place-items-center rounded-xl bg-primary text-primary-foreground">
-              <GraduationCap className="h-5 w-5" />
-            </div>
+            <GenGlishLogo className="h-10 w-10 text-primary" />
             <div>
               <p className="text-lg font-semibold leading-none">GenGlish</p>
               <p className="mt-1 text-sm text-muted-foreground">Teacher Suite</p>
