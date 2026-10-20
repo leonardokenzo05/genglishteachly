@@ -17,6 +17,17 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -100,9 +111,28 @@ function StudentProfile() {
   const activeMutation = useMutation({
     mutationFn: ({ studentId, active }: { studentId: string; active: boolean }) =>
       setStudentActive(studentId, active),
-    onSuccess: async (_data, variables) => {
+    onSuccess: async (deactivation) => {
       await invalidateStudentData(queryClient, id);
-      toast.success(variables.active ? "Aluno ativado." : "Aluno inativado.");
+
+      if (!deactivation) {
+        toast.success("Aluno ativado.");
+        return;
+      }
+
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["schedule-lessons"] }),
+        queryClient.invalidateQueries({ queryKey: ["financial"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+      ]);
+      toast.success("Aluno inativado.", {
+        description: `Canceladas: ${deactivation.canceledLessonsCount} aula(s), ${deactivation.canceledMakeupsCount} reposicao(oes) e ${deactivation.canceledInvoicesCount} fatura(s).`,
+      });
+
+      if (deactivation.googleFailedCount > 0) {
+        toast.warning(
+          `${deactivation.googleFailedCount} evento(s) nao foram removidos do Google Calendar.`,
+        );
+      }
     },
     onError: (error) => {
       toast.error(getMutationErrorMessage(error, "Nao foi possivel alterar o status do aluno."));
@@ -323,16 +353,43 @@ function StudentProfile() {
             )}
             Gerar fatura
           </Button>
-          <Button
-            variant={student.active ? "destructive" : "secondary"}
-            onClick={() =>
-              activeMutation.mutate({ studentId: student.id, active: !student.active })
-            }
-            disabled={activeMutation.isPending}
-          >
-            {activeMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-            {student.active ? "Inativar" : "Ativar"}
-          </Button>
+          {student.active ? (
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button variant="destructive" disabled={activeMutation.isPending}>
+                  {activeMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+                  Inativar
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Inativar {student.name}?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    As aulas futuras, as reposicoes pendentes e as faturas sem pagamento com
+                    vencimento a partir de hoje serao canceladas. Aulas passadas, pagamentos e
+                    faturas atrasadas ou parcialmente pagas serao mantidos.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                  <AlertDialogAction
+                    onClick={() => activeMutation.mutate({ studentId: student.id, active: false })}
+                  >
+                    Inativar
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          ) : (
+            <Button
+              variant="secondary"
+              onClick={() => activeMutation.mutate({ studentId: student.id, active: true })}
+              disabled={activeMutation.isPending}
+            >
+              {activeMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+              Ativar
+            </Button>
+          )}
           <Button variant="outline" asChild disabled={!student.email}>
             <a href={student.email ? `mailto:${student.email}` : undefined}>
               <Mail className="h-4 w-4" />

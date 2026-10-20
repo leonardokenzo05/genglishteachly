@@ -156,6 +156,7 @@ Implemented:
 - Schedule weekly calendar grid was visually reduced by about 25% in commit `1450149` by tightening the grid column widths, row heights, and internal spacing.
 - Schedule grid now shows only hours containing lessons in the open week, sorted chronologically, including lessons before 07:00. Empty hours no longer add tall rows; occupied rows are more compact. Weeks without lessons show an empty state, while new lessons can still be created from the day header or "Nova aula". Implemented in commit `078a7f3`.
 - Makeup flow commit: `0feda1c` (`Add absence makeup scheduling flow`).
+- Student deactivation cancels pending items (in `setStudentActive`, `src/lib/students.ts`), after a confirmation dialog on the student profile: future `scheduled`/`makeup` lessons become `canceled` (rows kept, Google Calendar events deleted), `pending` makeups become `canceled`, and `pending` invoices with no payment and `due_date` from today on become `canceled`. Past lessons, payments, and overdue or partial invoices are kept as history/receivables. Reactivating does not restore canceled items.
 
 Still Mocked / Pending:
 

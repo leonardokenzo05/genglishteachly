@@ -57,6 +57,13 @@ export type StudentInput = {
 
 export type StudentUpdateInput = Omit<StudentInput, "teacher_id">;
 
+export type StudentDeactivationResult = {
+  canceledLessonsCount: number;
+  canceledMakeupsCount: number;
+  canceledInvoicesCount: number;
+  googleFailedCount: number;
+};
+
 export type RecurringInvoiceStudent = Pick<
   Student,
   "id" | "lesson_price" | "weekly_frequency" | "payment_method" | "due_day"
@@ -273,9 +280,15 @@ export async function updateStudent(id: string, input: StudentUpdateInput) {
 }
 
 export async function setStudentActive(id: string, active: boolean) {
+  // Pending items are canceled before the status change so a failure leaves the student active
+  // and the teacher can retry. Reactivating does not restore canceled items.
+  const deactivation = active ? null : await cancelPendingStudentItems(id);
+
   const { error } = await supabase.from("students").update({ active }).eq("id", id);
 
   if (error) throw error;
+
+  return deactivation;
 }
 
 export async function listLessonsInRange(start: string, end: string) {
@@ -676,6 +689,54 @@ function getNextDueDate(startDate: Date, dueDay: number) {
       new Date(nextMonthDate.getFullYear(), nextMonthDate.getMonth() + 1, 0).getDate(),
     ),
   );
+}
+
+// Cancels only what has not happened yet. Past lessons, payments and invoices already due stay
+// untouched as history; overdue or partially paid invoices remain open as receivables.
+async function cancelPendingStudentItems(studentId: string): Promise<StudentDeactivationResult> {
+  const now = new Date();
+  const today = `${formatBillingPeriod(now)}-${String(now.getDate()).padStart(2, "0")}`;
+
+  const { data: lessons, error: lessonsError } = await supabase
+    .from("lessons")
+    .update({ status: "canceled" })
+    .eq("student_id", studentId)
+    .in("status", ["scheduled", "makeup"])
+    .gte("start_time", now.toISOString())
+    .select("id");
+
+  if (lessonsError) throw lessonsError;
+
+  const { data: makeups, error: makeupsError } = await supabase
+    .from("makeup_lessons")
+    .update({ status: "canceled" })
+    .eq("student_id", studentId)
+    .eq("status", "pending")
+    .select("id");
+
+  if (makeupsError) throw makeupsError;
+
+  const { data: invoices, error: invoicesError } = await supabase
+    .from("invoices")
+    .update({ status: "canceled" })
+    .eq("student_id", studentId)
+    .eq("status", "pending")
+    .eq("amount_paid", 0)
+    .gte("due_date", today)
+    .select("id");
+
+  if (invoicesError) throw invoicesError;
+
+  // Canceled lessons keep their rows; only the Google Calendar events are removed.
+  const lessonIds = (lessons ?? []).map((lesson) => lesson.id as string);
+  const { googleFailedCount } = await syncLessonsWithGoogle("delete", lessonIds);
+
+  return {
+    canceledLessonsCount: lessonIds.length,
+    canceledMakeupsCount: makeups?.length ?? 0,
+    canceledInvoicesCount: invoices?.length ?? 0,
+    googleFailedCount,
+  };
 }
 
 async function syncLessonWithGoogle(action: "upsert" | "delete", lessonId: string) {
