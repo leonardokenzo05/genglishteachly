@@ -122,7 +122,7 @@ function AuthPage() {
           </div>
 
           <div className="relative h-56">
-            <PreviewCard className="left-0 top-0 w-72 -rotate-2">
+            <PreviewCard className="left-0 top-0 w-[22rem] -rotate-2">
               <div className="flex items-center gap-3">
                 <div className="grid h-10 w-10 place-items-center rounded-lg bg-[oklch(0.92_0.05_250)] text-[oklch(0.45_0.19_258)]">
                   <CalendarDays className="h-5 w-5" />
@@ -130,7 +130,7 @@ function AuthPage() {
                 <div className="min-w-0">
                   <p className="text-xs text-slate-500">Próxima aula · 14:00</p>
                   <p className="truncate text-sm font-semibold text-slate-900">
-                    Conversation B2 — Ana Souza
+                    Conversation B2 — Rafaela Oliveira
                   </p>
                 </div>
               </div>
