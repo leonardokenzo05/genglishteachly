@@ -156,6 +156,7 @@ async function listUpcomingLessons(start: Date, end: Date) {
     )
     .gte("start_time", start.toISOString())
     .lte("start_time", end.toISOString())
+    .neq("status", "canceled")
     .order("start_time", { ascending: true });
 
   if (error) throw error;
