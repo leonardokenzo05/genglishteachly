@@ -46,6 +46,7 @@ Key decisions:
 - Receipt records may reference an invoice and optionally one payment transaction.
 - Material file records should store private storage paths, not public URLs, unless a public file is explicitly intended.
 - Materials should be organized with teacher-created folders/subfolders instead of fixed categories like Grammar or Vocabulary.
+- Generated contracts are frozen snapshots (`contracts.title`, rendered `body`, filled `fields` JSONB); never re-render an existing contract from current student or template data.
 
 ## Product Scope Order
 
@@ -159,12 +160,14 @@ Implemented:
 - Student deactivation cancels pending items (in `setStudentActive`, `src/lib/students.ts`), after a confirmation dialog on the student profile: future `scheduled`/`makeup` lessons become `canceled` (rows kept, Google Calendar events deleted), `pending` makeups become `canceled`, and `pending` invoices with no payment and `due_date` from today on become `canceled`. Past lessons, payments, and overdue or partial invoices are kept as history/receivables. Reactivating does not restore canceled items. Implemented in commit `e3234dd37308c69cfb71b8e00836b28cd15f305e`.
 - Login page (`src/routes/auth.tsx`) was redesigned: on desktop, a left hero panel with a fixed blue gradient (same in light and dark mode), dot texture, headline, three floating sample preview cards (next lesson, payment received, active students; demo data only), and a module list; on the right, a borderless form with mode-specific heading, icon inputs, password visibility toggle, and a sign-in/sign-up switch link. On mobile the hero is hidden and the logo sits above the form. Auth logic is unchanged. Implemented in commit `ea2885a4398f1cebce7ff96a5d3fed9c22dffbb7`. The next-lesson sample card shows student "Rafaela Oliveira" (card widened to `w-[22rem]` so the name fits), changed in commit `69d96943f33e4843ecd75fec9790d1f69308a755`.
 - Brand logo: a blue (`#2563eb`) speech bubble with a white "G" inside, replacing the old `GraduationCap` placeholder. Rendered by the shared `GenGlishLogo` component (`src/components/layout/GenGlishLogo.tsx`; bubble uses `currentColor`, the "G" color is the `letterColor` prop) in the sidebar header and on the login page (white bubble with blue "G" on the desktop hero, blue bubble on mobile). `public/favicon.svg` uses the same mark (`public/favicon.ico` is still the old image). Exported assets live in `brand/` (SVGs, PNGs for Instagram avatars, Google OAuth 120x120, Apple touch icon, horizontal lockups; see `brand/README.md`). Implemented in commit `8aa27609feb62d2844eafaa2be2dedf13cbd9495`.
+- Contracts module: "Contratos" menu (`/contracts`, between Agenda and Financeiro) with a Contratos tab (list filtered by student/status, PDF download, status menu) and a Modelos tab (create, edit, duplicate, set default, archive, delete templates; placeholder chips insert `{{key}}` at the cursor). Templates use `# ` headings, `* ` bullets and the layout markers `{{bloco_partes}}` / `{{bloco_assinaturas}}`; the 21 placeholder keys live in `contractPlaceholderGroups` (`src/lib/contracts.ts`). The generator dialog (`src/components/contracts/ContractGeneratorDialog.tsx`) prefills from the teacher profile, the student and the latest `student_plan_history.lesson_duration_minutes`; monthly fee is suggested as `lesson_price * weekly_frequency * 4` (same rule as recurring invoices) and is editable; days/times are typed per contract. Saving creates a `draft` with a frozen snapshot. PDFs are generated client-side with jsPDF (`generateContractPdf`), mirroring the teacher's original layout (navy header, wine footer, light-blue parties block, signature lines, page numbers); party labels are intentionally neutral (`PROFESSOR(A)`, `ALUNO(A)`) by user decision. Status transitions: draft -> sent/signed/canceled, sent -> signed/canceled, signed -> ended; only drafts can be deleted. A default template (the teacher's own contract text) is created from code via "Usar modelo padrao", not seeded by SQL. Students gained optional `guardian_name/cpf/phone/email` (form section + profile card; the guardian block prints only when the name is filled), the student profile has a Contratos tab, and Settings edits the teacher `cpf_cnpj`. Schema: `database/contracts_migration.sql` (idempotent; whether it has been run in Supabase was not confirmed) plus mirrored changes in `database/schema.sql`. A teacher-facing how-to guide exists as a Claude Doc (https://claude.ai/artifact/3LHHbJWGVrZor6ixEjweMq). Implemented in commit `c68c883a3a69243bdd1ed97123eafaf7c1850706`.
 
 Still Mocked / Pending:
 
 - Attendance flow beyond lesson status changes.
 - Reverse sync from changes made directly in Google Calendar.
 - Drive integration for lesson files/materials.
+- Contracts: electronic signature through the system, editing a draft contract in place, mandatory guardian for minors, and the student-facing view of their own contract.
 
 Important Notes:
 
@@ -192,9 +195,11 @@ Important Notes:
 - The receipts page uses `src/lib/receipts.ts` and `src/routes/receipts.tsx`; no database script was required for the first functional implementation.
 - Reports use `src/lib/reports.ts` and `src/routes/reports.tsx`; no database script was required because the existing tables already support the current report metrics.
 - Teacher profile reads and writes use `src/lib/teachers.ts`; profile creation should not overwrite saved teacher preferences after the row exists.
+- Contracts require `database/contracts_migration.sql` (tables `contract_templates`, `contracts`, enum `contract_status_enum`, guardian columns on `students`, RLS by `teacher_id = auth.uid()`). No Storage bucket is used: PDFs are generated on demand from the stored snapshot.
+- jsPDF's built-in fonts only cover Latin-1; `toPdfText` in `src/lib/contracts.ts` maps typographic characters and drops anything above U+00FF.
 
 LATEST FEATURE COMMIT:
-8aa27609feb62d2844eafaa2be2dedf13cbd9495 Add GenGlish speech-bubble logo and brand assets
+c68c883a3a69243bdd1ed97123eafaf7c1850706 Add contracts module with templates and PDF generation
 
 ## Documentation Update
 
