@@ -72,6 +72,7 @@ function StudentsList() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const [q, setQ] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [studentForRecurringInvoices, setStudentForRecurringInvoices] =
     useState<RecurringInvoiceStudent | null>(null);
@@ -84,14 +85,18 @@ function StudentsList() {
   const students = studentsQuery.data ?? EMPTY_STUDENTS;
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    if (!needle) return students;
+    const byStatus =
+      statusFilter === "all"
+        ? students
+        : students.filter((student) => student.active === (statusFilter === "active"));
+    if (!needle) return byStatus;
 
-    return students.filter((student) =>
+    return byStatus.filter((student) =>
       [student.name, student.email, student.phone, student.objective]
         .filter(Boolean)
         .some((value) => value!.toLowerCase().includes(needle)),
     );
-  }, [q, students]);
+  }, [q, statusFilter, students]);
 
   const activeCount = students.filter((student) => student.active).length;
 
@@ -244,6 +249,19 @@ function StudentsList() {
             className="pl-9"
           />
         </div>
+        <Select
+          value={statusFilter}
+          onValueChange={(value) => setStatusFilter(value as typeof statusFilter)}
+        >
+          <SelectTrigger className="w-36" aria-label="Filtrar por status">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Todos</SelectItem>
+            <SelectItem value="active">Ativos</SelectItem>
+            <SelectItem value="inactive">Inativos</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       <Card className="overflow-hidden p-0">
