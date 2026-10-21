@@ -8,6 +8,7 @@ import {
   BookOpen,
   BarChart3,
   Receipt,
+  ScrollText,
   Settings,
   LogOut,
 } from "lucide-react";
@@ -35,6 +36,7 @@ const nav = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
   { title: "Alunos", url: "/students", icon: Users },
   { title: "Agenda", url: "/schedule", icon: Calendar },
+  { title: "Contratos", url: "/contracts", icon: ScrollText },
   { title: "Financeiro", url: "/financial", icon: DollarSign },
   { title: "Materiais", url: "/materials", icon: BookOpen },
   { title: "Relatórios", url: "/reports", icon: BarChart3 },

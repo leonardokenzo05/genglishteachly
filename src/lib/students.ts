@@ -31,6 +31,10 @@ export type Student = {
   payment_method: PaymentMethod;
   due_day: number;
   notes: string | null;
+  guardian_name: string | null;
+  guardian_cpf: string | null;
+  guardian_phone: string | null;
+  guardian_email: string | null;
   active: boolean;
   joined_at: string;
   created_at: string;
@@ -53,6 +57,10 @@ export type StudentInput = {
   payment_method: PaymentMethod;
   due_day: number;
   notes: string | null;
+  guardian_name: string | null;
+  guardian_cpf: string | null;
+  guardian_phone: string | null;
+  guardian_email: string | null;
 };
 
 export type StudentUpdateInput = Omit<StudentInput, "teacher_id">;

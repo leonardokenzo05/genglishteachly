@@ -36,6 +36,8 @@ RLS is enabled from the beginning on all sensitive tables:
 - `invoices`
 - `payments`
 - `receipts`
+- `contract_templates`
+- `contracts`
 
 Do not rely on frontend filtering to protect private records.
 
@@ -82,3 +84,14 @@ Real material uploads use the private Supabase Storage bucket `materials`.
 Storage object names must start with the authenticated teacher id, for example
 `<teacher_id>/<file_id>-filename.pdf`, so Storage RLS can isolate files by
 `auth.uid()`.
+
+## Contracts
+
+- `contract_templates` holds teacher-written contract texts with `{{placeholder}}`
+  markers. Only one template per teacher can be `is_default`.
+- `contracts` stores generated contracts as a frozen snapshot: `title`, the
+  rendered `body` and every filled value in `fields`. Never re-render an existing
+  contract from the current student or template data.
+- Contract status values: `draft`, `sent`, `signed`, `ended`, `canceled`.
+- Legal guardian data lives in optional `students.guardian_*` columns.
+- PDFs are generated on demand from the snapshot, so no Storage bucket is used.

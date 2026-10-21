@@ -131,6 +131,7 @@ function Settings() {
     updateMutation.mutate({
       name: getRequiredString(form, "name"),
       phone: getOptionalString(form, "phone"),
+      cpf_cnpj: getOptionalString(form, "cpf_cnpj"),
       timezone: getRequiredString(form, "timezone"),
       currency: getRequiredString(form, "currency"),
       language: "pt-BR",
@@ -260,6 +261,14 @@ function SettingsForm({
                 defaultValue={profile.phone ?? ""}
                 autoComplete="tel"
                 placeholder="(11) 99999-9999"
+              />
+            </Field>
+            <Field label="CPF/CNPJ" htmlFor="cpf_cnpj">
+              <Input
+                id="cpf_cnpj"
+                name="cpf_cnpj"
+                defaultValue={profile.cpf_cnpj ?? ""}
+                placeholder="Usado nos contratos"
               />
             </Field>
             <Field label="Fuso horario" htmlFor="timezone">

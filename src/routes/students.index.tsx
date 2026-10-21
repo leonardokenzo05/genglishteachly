@@ -163,6 +163,10 @@ function StudentsList() {
       payment_method: getRequiredString(form, "payment_method") as PaymentMethod,
       due_day: Number(form.get("due_day")),
       notes: getOptionalString(form, "notes"),
+      guardian_name: getOptionalString(form, "guardian_name"),
+      guardian_cpf: getOptionalString(form, "guardian_cpf"),
+      guardian_phone: getOptionalString(form, "guardian_phone"),
+      guardian_email: getOptionalString(form, "guardian_email"),
     };
 
     createMutation.mutate(payload);
@@ -413,6 +417,27 @@ function StudentForm({
           />
         </Field>
       </div>
+
+      <fieldset className="space-y-3 rounded-lg border border-border p-4">
+        <legend className="px-1 text-sm font-medium">Responsavel legal (opcional)</legend>
+        <p className="text-xs text-muted-foreground">
+          Preencha apenas se o aluno tiver um responsavel. Os dados aparecem nos contratos.
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Nome do responsavel" htmlFor="guardian_name">
+            <Input id="guardian_name" name="guardian_name" />
+          </Field>
+          <Field label="CPF do responsavel" htmlFor="guardian_cpf">
+            <Input id="guardian_cpf" name="guardian_cpf" />
+          </Field>
+          <Field label="Telefone do responsavel" htmlFor="guardian_phone">
+            <Input id="guardian_phone" name="guardian_phone" />
+          </Field>
+          <Field label="Email do responsavel" htmlFor="guardian_email">
+            <Input id="guardian_email" name="guardian_email" type="email" />
+          </Field>
+        </div>
+      </fieldset>
 
       <Field label="Objetivo" htmlFor="objective">
         <Textarea id="objective" name="objective" rows={3} />

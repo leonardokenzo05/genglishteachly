@@ -15,6 +15,7 @@ import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as ReceiptsRouteImport } from './routes/receipts'
 import { Route as MaterialsRouteImport } from './routes/materials'
 import { Route as FinancialRouteImport } from './routes/financial'
+import { Route as ContractsRouteImport } from './routes/contracts'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as StudentsIndexRouteImport } from './routes/students.index'
@@ -50,6 +51,11 @@ const FinancialRoute = FinancialRouteImport.update({
   path: '/financial',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ContractsRoute = ContractsRouteImport.update({
+  id: '/contracts',
+  path: '/contracts',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
@@ -74,6 +80,7 @@ const StudentsIdRoute = StudentsIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/contracts': typeof ContractsRoute
   '/financial': typeof FinancialRoute
   '/materials': typeof MaterialsRoute
   '/receipts': typeof ReceiptsRoute
@@ -86,6 +93,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/contracts': typeof ContractsRoute
   '/financial': typeof FinancialRoute
   '/materials': typeof MaterialsRoute
   '/receipts': typeof ReceiptsRoute
@@ -99,6 +107,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/contracts': typeof ContractsRoute
   '/financial': typeof FinancialRoute
   '/materials': typeof MaterialsRoute
   '/receipts': typeof ReceiptsRoute
@@ -113,6 +122,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
+    | '/contracts'
     | '/financial'
     | '/materials'
     | '/receipts'
@@ -125,6 +135,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/auth'
+    | '/contracts'
     | '/financial'
     | '/materials'
     | '/receipts'
@@ -137,6 +148,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/auth'
+    | '/contracts'
     | '/financial'
     | '/materials'
     | '/receipts'
@@ -150,6 +162,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthRoute: typeof AuthRoute
+  ContractsRoute: typeof ContractsRoute
   FinancialRoute: typeof FinancialRoute
   MaterialsRoute: typeof MaterialsRoute
   ReceiptsRoute: typeof ReceiptsRoute
@@ -204,6 +217,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FinancialRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/contracts': {
+      id: '/contracts'
+      path: '/contracts'
+      fullPath: '/contracts'
+      preLoaderRoute: typeof ContractsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/auth': {
       id: '/auth'
       path: '/auth'
@@ -238,6 +258,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthRoute: AuthRoute,
+  ContractsRoute: ContractsRoute,
   FinancialRoute: FinancialRoute,
   MaterialsRoute: MaterialsRoute,
   ReceiptsRoute: ReceiptsRoute,

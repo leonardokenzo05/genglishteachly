@@ -10,6 +10,7 @@ import {
   Loader2,
   Mail,
   Phone,
+  Plus,
   Receipt,
   ReceiptText,
   Target,
@@ -28,6 +29,8 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { ContractGeneratorDialog } from "@/components/contracts/ContractGeneratorDialog";
+import { ContractsTable } from "@/components/contracts/ContractsTable";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -52,6 +55,7 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { listContracts } from "@/lib/contracts";
 import { formatBRL, formatDate, formatTime, initials } from "@/lib/format";
 import {
   createInvoicePayment,
@@ -251,6 +255,10 @@ function StudentProfile() {
       payment_method: getRequiredString(form, "payment_method") as PaymentMethod,
       due_day: Number(form.get("due_day")),
       notes: getOptionalString(form, "notes"),
+      guardian_name: getOptionalString(form, "guardian_name"),
+      guardian_cpf: getOptionalString(form, "guardian_cpf"),
+      guardian_phone: getOptionalString(form, "guardian_phone"),
+      guardian_email: getOptionalString(form, "guardian_email"),
     };
 
     updateMutation.mutate({ studentId: student.id, input });
@@ -410,6 +418,7 @@ function StudentProfile() {
           <TabsTrigger value="data">Dados</TabsTrigger>
           <TabsTrigger value="financial">Financeiro</TabsTrigger>
           <TabsTrigger value="schedule">Agenda</TabsTrigger>
+          <TabsTrigger value="contracts">Contratos</TabsTrigger>
           <TabsTrigger value="materials">Materiais</TabsTrigger>
           <TabsTrigger value="progress">Evolucao</TabsTrigger>
         </TabsList>
@@ -426,6 +435,19 @@ function StudentProfile() {
               <Row label="CPF/CNPJ" value={student.cpf_cnpj} />
             </CardContent>
           </Card>
+          {student.guardian_name && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Responsavel legal</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                <Row label="Nome" value={student.guardian_name} />
+                <Row label="CPF" value={student.guardian_cpf} />
+                <Row label="Telefone" value={student.guardian_phone} />
+                <Row label="Email" value={student.guardian_email} />
+              </CardContent>
+            </Card>
+          )}
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Aulas</CardTitle>
@@ -605,6 +627,10 @@ function StudentProfile() {
           </Card>
         </TabsContent>
 
+        <TabsContent value="contracts">
+          <StudentContracts studentId={student.id} />
+        </TabsContent>
+
         <TabsContent value="materials">
           <Card>
             <CardHeader>
@@ -679,6 +705,44 @@ function StudentProfile() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function StudentContracts({ studentId }: { studentId: string }) {
+  const [generatorOpen, setGeneratorOpen] = useState(false);
+  const contractsQuery = useQuery({
+    queryKey: ["contracts", "student", studentId],
+    queryFn: () => listContracts(studentId),
+  });
+
+  return (
+    <Card className="overflow-hidden p-0">
+      <div className="flex items-center justify-between gap-3 border-b border-border p-4">
+        <h3 className="font-medium">Contratos</h3>
+        <Button size="sm" onClick={() => setGeneratorOpen(true)}>
+          <Plus className="h-4 w-4" />
+          Novo contrato
+        </Button>
+      </div>
+      {contractsQuery.isLoading && (
+        <p className="p-6 text-sm text-muted-foreground">Carregando contratos...</p>
+      )}
+      {contractsQuery.isError && (
+        <p className="p-6 text-sm text-destructive">Nao foi possivel carregar os contratos.</p>
+      )}
+      {contractsQuery.isSuccess && (
+        <ContractsTable
+          contracts={contractsQuery.data}
+          showStudent={false}
+          emptyMessage="Nenhum contrato gerado para este aluno."
+        />
+      )}
+      <ContractGeneratorDialog
+        open={generatorOpen}
+        onOpenChange={setGeneratorOpen}
+        defaultStudentId={studentId}
+      />
+    </Card>
   );
 }
 
@@ -984,6 +1048,40 @@ function StudentEditForm({
           />
         </Field>
       </div>
+
+      <fieldset className="space-y-3 rounded-lg border border-border p-4">
+        <legend className="px-1 text-sm font-medium">Responsavel legal (opcional)</legend>
+        <p className="text-xs text-muted-foreground">
+          Preencha apenas se o aluno tiver um responsavel. Os dados aparecem nos contratos.
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Nome do responsavel" htmlFor="guardian_name">
+            <Input
+              id="guardian_name"
+              name="guardian_name"
+              defaultValue={student.guardian_name ?? ""}
+            />
+          </Field>
+          <Field label="CPF do responsavel" htmlFor="guardian_cpf">
+            <Input id="guardian_cpf" name="guardian_cpf" defaultValue={student.guardian_cpf ?? ""} />
+          </Field>
+          <Field label="Telefone do responsavel" htmlFor="guardian_phone">
+            <Input
+              id="guardian_phone"
+              name="guardian_phone"
+              defaultValue={student.guardian_phone ?? ""}
+            />
+          </Field>
+          <Field label="Email do responsavel" htmlFor="guardian_email">
+            <Input
+              id="guardian_email"
+              name="guardian_email"
+              type="email"
+              defaultValue={student.guardian_email ?? ""}
+            />
+          </Field>
+        </div>
+      </fieldset>
 
       <Field label="Objetivo" htmlFor="objective">
         <Textarea id="objective" name="objective" rows={3} defaultValue={student.objective ?? ""} />

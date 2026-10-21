@@ -20,6 +20,7 @@ CREATE TYPE invoice_status_enum AS ENUM ('pending', 'paid', 'partial', 'overdue'
 CREATE TYPE payment_method_enum AS ENUM ('pix', 'credit_card', 'cash', 'bank_transfer', 'boleto');
 CREATE TYPE material_type_enum AS ENUM ('pdf', 'docx', 'slides', 'video', 'link');
 CREATE TYPE makeup_status_enum AS ENUM ('pending', 'completed', 'canceled');
+CREATE TYPE contract_status_enum AS ENUM ('draft', 'sent', 'signed', 'ended', 'canceled');
 
 -- ----------------------------------------------------------------------------
 -- 2. CORE TABLES
@@ -61,6 +62,10 @@ CREATE TABLE students (
     payment_method payment_method_enum DEFAULT 'pix' NOT NULL,
     due_day INTEGER NOT NULL CHECK (due_day >= 1 AND due_day <= 31),
     notes TEXT,
+    guardian_name VARCHAR(255),
+    guardian_cpf VARCHAR(20),
+    guardian_phone VARCHAR(50),
+    guardian_email VARCHAR(255),
     active BOOLEAN DEFAULT TRUE NOT NULL,
     joined_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
@@ -238,6 +243,40 @@ CREATE TABLE receipts (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL
 );
 
+CREATE TABLE contract_templates (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    teacher_id UUID NOT NULL REFERENCES teachers(id) ON DELETE CASCADE,
+    name VARCHAR(255) NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    body TEXT NOT NULL,
+    is_default BOOLEAN DEFAULT FALSE NOT NULL,
+    active BOOLEAN DEFAULT TRUE NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL
+);
+
+-- A contract keeps a frozen copy of everything it printed (title, rendered body and
+-- every filled field), so later edits to the student or the template never change it.
+CREATE TABLE contracts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    teacher_id UUID NOT NULL REFERENCES teachers(id) ON DELETE CASCADE,
+    student_id UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    template_id UUID REFERENCES contract_templates(id) ON DELETE SET NULL,
+    template_name VARCHAR(255) NOT NULL,
+    status contract_status_enum DEFAULT 'draft' NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    body TEXT NOT NULL,
+    fields JSONB DEFAULT '{}'::jsonb NOT NULL,
+    start_date DATE,
+    contract_date DATE DEFAULT CURRENT_DATE NOT NULL,
+    sent_at TIMESTAMP WITH TIME ZONE,
+    signed_at TIMESTAMP WITH TIME ZONE,
+    ended_at TIMESTAMP WITH TIME ZONE,
+    canceled_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL
+);
+
 -- ----------------------------------------------------------------------------
 -- 7. INDEXES
 -- ----------------------------------------------------------------------------
@@ -278,6 +317,12 @@ CREATE INDEX idx_payments_invoice_id ON payments(invoice_id);
 CREATE INDEX idx_payments_date ON payments(payment_date);
 CREATE INDEX idx_receipts_student_id ON receipts(student_id);
 CREATE INDEX idx_receipts_number ON receipts(number);
+CREATE INDEX idx_contract_templates_teacher ON contract_templates(teacher_id);
+CREATE UNIQUE INDEX idx_contract_templates_one_default
+    ON contract_templates(teacher_id) WHERE is_default;
+CREATE INDEX idx_contracts_teacher ON contracts(teacher_id);
+CREATE INDEX idx_contracts_student ON contracts(student_id);
+CREATE INDEX idx_contracts_status ON contracts(status);
 
 -- ----------------------------------------------------------------------------
 -- 8. TRIGGERS & FUNCTIONS
@@ -321,6 +366,14 @@ CREATE TRIGGER trg_update_materials_updated_at
 
 CREATE TRIGGER trg_update_invoices_updated_at
     BEFORE UPDATE ON invoices
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+CREATE TRIGGER trg_update_contract_templates_updated_at
+    BEFORE UPDATE ON contract_templates
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+CREATE TRIGGER trg_update_contracts_updated_at
+    BEFORE UPDATE ON contracts
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
 CREATE OR REPLACE FUNCTION log_student_history_changes()
@@ -488,6 +541,8 @@ ALTER TABLE lesson_materials ENABLE ROW LEVEL SECURITY;
 ALTER TABLE invoices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE payments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE receipts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE contract_templates ENABLE ROW LEVEL SECURITY;
+ALTER TABLE contracts ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Teachers can manage own profile"
 ON teachers
@@ -743,6 +798,33 @@ WITH CHECK (
         SELECT 1 FROM students
         WHERE students.id = receipts.student_id
         AND students.teacher_id = auth.uid()
+    )
+);
+
+CREATE POLICY "Teachers can manage own contract templates"
+ON contract_templates
+FOR ALL
+USING (teacher_id = auth.uid())
+WITH CHECK (teacher_id = auth.uid());
+
+CREATE POLICY "Teachers can manage own contracts"
+ON contracts
+FOR ALL
+USING (teacher_id = auth.uid())
+WITH CHECK (
+    teacher_id = auth.uid()
+    AND EXISTS (
+        SELECT 1 FROM students
+        WHERE students.id = contracts.student_id
+        AND students.teacher_id = auth.uid()
+    )
+    AND (
+        template_id IS NULL
+        OR EXISTS (
+            SELECT 1 FROM contract_templates
+            WHERE contract_templates.id = contracts.template_id
+            AND contract_templates.teacher_id = auth.uid()
+        )
     )
 );
 

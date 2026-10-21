@@ -9,6 +9,7 @@
 - **Alunos:** cadastro, edição, perfil, foto, notas e histórico de aulas.
 - **Agenda:** criação e gestão de aulas, repetição até o fim do mês e fluxo de faltas e reposições.
 - **Financeiro:** cobranças por período, geração de cobranças mensais recorrentes e registro de pagamentos vinculados às cobranças.
+- **Contratos:** modelos de contrato com variáveis preenchidas pelos dados do aluno, do responsável e do professor, PDF gerado sob demanda e acompanhamento de status.
 - **Recibos e relatórios:** PDF de recibo gerado sob demanda e indicadores baseados nos dados registrados.
 - **Materiais:** biblioteca com pastas e subpastas, pesquisa e arquivos em armazenamento privado.
 - **Painel e configurações:** resumo da operação, perfil do professor e preferência de tema claro ou escuro.
@@ -35,7 +36,7 @@ Você precisa de Node.js e npm, além de um projeto Supabase configurado para us
    VITE_SUPABASE_ANON_KEY=sua-chave-publica
    ```
 
-3. No SQL Editor do Supabase, aplique [`database/schema.sql`](database/schema.sql). Para usar a biblioteca de arquivos, aplique também [`database/materials_storage_migration.sql`](database/materials_storage_migration.sql). O upload de fotos requer um bucket privado `profile-photos` e políticas de Storage que limitem o acesso aos arquivos do professor autenticado.
+3. No SQL Editor do Supabase, aplique [`database/schema.sql`](database/schema.sql). Para usar a biblioteca de arquivos, aplique também [`database/materials_storage_migration.sql`](database/materials_storage_migration.sql). Em um banco criado antes do módulo de contratos, aplique [`database/contracts_migration.sql`](database/contracts_migration.sql). O upload de fotos requer um bucket privado `profile-photos` e políticas de Storage que limitem o acesso aos arquivos do professor autenticado.
 
 4. Em **Authentication > URL Configuration** no Supabase, configure a URL local do site e inclua `http://localhost:5173` e `http://localhost:5173/auth` entre as URLs de redirecionamento permitidas.
 
