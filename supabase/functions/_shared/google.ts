@@ -240,8 +240,8 @@ export function getMeetLink(event: Record<string, unknown>) {
 export function isAllowedReturnTo(returnTo: string) {
   const allowed = getOptionalEnv("GOOGLE_OAUTH_ALLOWED_RETURN_ORIGINS")
     ?.split(",")
-    .map((origin) => origin.trim())
-    .filter(Boolean);
+    .map((origin) => normalizeOrigin(origin.trim()))
+    .filter((origin): origin is string => Boolean(origin));
 
   if (!allowed?.length) return false;
 
@@ -249,6 +249,16 @@ export function isAllowedReturnTo(returnTo: string) {
     return allowed.includes(new URL(returnTo).origin);
   } catch {
     return false;
+  }
+}
+
+// Tolerates entries typed as full URLs ("https://site.com/"), keeping only the origin.
+function normalizeOrigin(value: string) {
+  if (!value) return null;
+  try {
+    return new URL(value).origin;
+  } catch {
+    return null;
   }
 }
 

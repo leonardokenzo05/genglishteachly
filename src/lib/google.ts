@@ -1,3 +1,5 @@
+import { FunctionsHttpError } from "@supabase/supabase-js";
+
 import { supabase } from "@/lib/supabase";
 
 export type GoogleConnectionStatus = {
@@ -9,7 +11,7 @@ export type GoogleConnectionStatus = {
 
 export async function getGoogleConnectionStatus() {
   const { data, error } = await supabase.functions.invoke<GoogleConnectionStatus>("google-status");
-  if (error) throw error;
+  if (error) throw await toReadableError(error);
   return data ?? { connected: false, email: null, connectedAt: null, updatedAt: null };
 }
 
@@ -22,7 +24,7 @@ export async function connectGoogleCalendar() {
     },
   );
 
-  if (error) throw error;
+  if (error) throw await toReadableError(error);
   if (!data?.authUrl) throw new Error("Nao foi possivel iniciar a conexao com Google.");
 
   window.location.href = data.authUrl;
@@ -32,12 +34,12 @@ export async function completeGoogleConnection(code: string, state: string) {
   const { error } = await supabase.functions.invoke("google-auth-complete", {
     body: { code, state },
   });
-  if (error) throw error;
+  if (error) throw await toReadableError(error);
 }
 
 export async function disconnectGoogleCalendar() {
   const { error } = await supabase.functions.invoke("google-disconnect");
-  if (error) throw error;
+  if (error) throw await toReadableError(error);
 }
 
 export async function syncGoogleCalendarLesson(action: "upsert" | "delete", lessonId: string) {
@@ -49,6 +51,16 @@ export async function syncGoogleCalendarLesson(action: "upsert" | "delete", less
     body: { action, lessonId },
   });
 
-  if (error) throw error;
+  if (error) throw await toReadableError(error);
   return data;
+}
+
+// supabase-js only says "Edge Function returned a non-2xx status code"; the useful
+// message is in the JSON body our functions return as { error }.
+async function toReadableError(error: Error) {
+  if (error instanceof FunctionsHttpError && error.context instanceof Response) {
+    const body = await error.context.json().catch(() => null);
+    if (body && typeof body.error === "string") return new Error(body.error);
+  }
+  return error;
 }

@@ -101,7 +101,11 @@ function Settings() {
 
     completeGoogleConnection(code, state)
       .then(() => toast.success("Google conectado."))
-      .catch(() => toast.error("Nao foi possivel conectar com Google. Tente de novo."))
+      .catch((error) =>
+        toast.error(
+          error instanceof Error ? error.message : "Nao foi possivel conectar com Google.",
+        ),
+      )
       .finally(() => {
         void queryClient.invalidateQueries({ queryKey: ["google-connection-status", user.id] });
       });
