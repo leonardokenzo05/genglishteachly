@@ -10,7 +10,7 @@ import {
   Upload,
   UserCog,
 } from "lucide-react";
-import { useEffect, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -31,6 +31,7 @@ import { useAuth } from "@/lib/auth";
 import { initials } from "@/lib/format";
 import { useTheme } from "@/lib/theme";
 import {
+  completeGoogleConnection,
   connectGoogleCalendar,
   disconnectGoogleCalendar,
   getGoogleConnectionStatus,
@@ -78,14 +79,33 @@ function Settings() {
     enabled: Boolean(user),
   });
 
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("google") !== "connected") return;
+  const googleCallbackHandled = useRef(false);
 
-    toast.success("Google conectado.");
-    void queryClient.invalidateQueries({ queryKey: ["google-connection-status", user?.id] });
+  useEffect(() => {
+    if (!user || googleCallbackHandled.current) return;
+
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get("google_code");
+    const state = params.get("google_state");
+    const denied = params.get("google_error");
+    if (!denied && !(code && state)) return;
+
+    googleCallbackHandled.current = true;
+    // Remove the one-time OAuth code from the address bar and browser history.
     window.history.replaceState(null, "", window.location.pathname);
-  }, [queryClient, user?.id]);
+
+    if (denied || !code || !state) {
+      toast.error("Google nao foi conectado.");
+      return;
+    }
+
+    completeGoogleConnection(code, state)
+      .then(() => toast.success("Google conectado."))
+      .catch(() => toast.error("Nao foi possivel conectar com Google. Tente de novo."))
+      .finally(() => {
+        void queryClient.invalidateQueries({ queryKey: ["google-connection-status", user.id] });
+      });
+  }, [queryClient, user]);
 
   const updateMutation = useMutation({
     mutationFn: (input: TeacherProfileUpdate) => updateTeacherProfile(user!.id, input),

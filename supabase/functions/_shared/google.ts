@@ -235,18 +235,39 @@ export function getMeetLink(event: Record<string, unknown>) {
   return typeof video?.uri === "string" ? video.uri : null;
 }
 
+// Fails closed: without GOOGLE_OAUTH_ALLOWED_RETURN_ORIGINS no return URL is accepted,
+// so the OAuth callback can never be turned into an open redirect.
 export function isAllowedReturnTo(returnTo: string) {
   const allowed = getOptionalEnv("GOOGLE_OAUTH_ALLOWED_RETURN_ORIGINS")
     ?.split(",")
     .map((origin) => origin.trim())
     .filter(Boolean);
-  const url = new URL(returnTo);
 
-  if (allowed?.length) {
-    return allowed.includes(url.origin);
+  if (!allowed?.length) return false;
+
+  try {
+    return allowed.includes(new URL(returnTo).origin);
+  } catch {
+    return false;
+  }
+}
+
+export function withSearchParams(location: string, params: Record<string, string>) {
+  const url = new URL(location);
+  for (const [key, value] of Object.entries(params)) {
+    url.searchParams.set(key, value);
+  }
+  return url.toString();
+}
+
+export function errorStatusAndMessage(error: unknown) {
+  if (error instanceof ResponseError) {
+    return { status: error.status, message: error.message };
   }
 
-  return url.protocol === "http:" || url.protocol === "https:";
+  // Internal details (database, Google API) stay in the function logs only.
+  console.error(error);
+  return { status: 500, message: "Erro inesperado. Tente novamente." };
 }
 
 export class ResponseError extends Error {

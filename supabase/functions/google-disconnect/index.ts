@@ -1,6 +1,7 @@
 import {
   createAdminClient,
   getAuthedUser,
+  errorStatusAndMessage,
   jsonResponse,
   optionsResponse,
   ResponseError,
@@ -20,8 +21,7 @@ Deno.serve(async (req) => {
 
     return jsonResponse({ disconnected: true });
   } catch (error) {
-    const status = error instanceof ResponseError ? error.status : 500;
-    const message = error instanceof Error ? error.message : "Unexpected error.";
+    const { status, message } = errorStatusAndMessage(error);
     return jsonResponse({ error: message }, { status });
   }
 });

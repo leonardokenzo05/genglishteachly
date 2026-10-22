@@ -14,7 +14,7 @@ export async function getGoogleConnectionStatus() {
 }
 
 export async function connectGoogleCalendar() {
-  const returnTo = `${window.location.origin}/settings?google=connected`;
+  const returnTo = `${window.location.origin}/settings`;
   const { data, error } = await supabase.functions.invoke<{ authUrl: string }>(
     "google-auth-start",
     {
@@ -26,6 +26,13 @@ export async function connectGoogleCalendar() {
   if (!data?.authUrl) throw new Error("Nao foi possivel iniciar a conexao com Google.");
 
   window.location.href = data.authUrl;
+}
+
+export async function completeGoogleConnection(code: string, state: string) {
+  const { error } = await supabase.functions.invoke("google-auth-complete", {
+    body: { code, state },
+  });
+  if (error) throw error;
 }
 
 export async function disconnectGoogleCalendar() {

@@ -1,11 +1,16 @@
 import {
   createAdminClient,
-  exchangeCodeForTokens,
-  getGoogleEmail,
   htmlResponse,
+  isAllowedReturnTo,
   redirectResponse,
+  withSearchParams,
 } from "../_shared/google.ts";
 
+// This endpoint is public (Google redirects the browser here without a JWT), so it never
+// exchanges the code itself. It only sends the code back to the app, where the signed-in
+// teacher calls google-auth-complete. That function checks the state belongs to that same
+// teacher, so a consent link started by someone else cannot attach a Google account to
+// the wrong GenGlish account.
 Deno.serve(async (req) => {
   const admin = createAdminClient();
   const url = new URL(req.url);
@@ -13,11 +18,7 @@ Deno.serve(async (req) => {
   const state = url.searchParams.get("state");
   const oauthError = url.searchParams.get("error");
 
-  if (oauthError) {
-    return htmlResponse(renderPage("Google nao foi conectado", oauthError), { status: 400 });
-  }
-
-  if (!code || !state) {
+  if (!state) {
     return htmlResponse(renderPage("Google nao foi conectado", "Parametro OAuth ausente."), {
       status: 400,
     });
@@ -25,49 +26,30 @@ Deno.serve(async (req) => {
 
   const { data: stateRow, error: stateError } = await admin
     .from("google_oauth_states")
-    .select("state, teacher_id, return_to, expires_at")
+    .select("state, return_to, expires_at")
     .eq("state", state)
     .maybeSingle();
 
-  if (stateError || !stateRow || new Date(stateRow.expires_at).getTime() < Date.now()) {
+  if (
+    stateError ||
+    !stateRow ||
+    new Date(stateRow.expires_at).getTime() < Date.now() ||
+    typeof stateRow.return_to !== "string" ||
+    !isAllowedReturnTo(stateRow.return_to)
+  ) {
     return htmlResponse(renderPage("Google nao foi conectado", "Autorizacao expirada."), {
       status: 400,
     });
   }
 
-  try {
-    const tokens = await exchangeCodeForTokens(code);
-    if (!tokens.refresh_token) {
-      throw new Error(
-        "O Google nao retornou refresh_token. Revogue o acesso e tente conectar de novo.",
-      );
-    }
-
-    const email = await getGoogleEmail(tokens.access_token);
-    const { error: upsertError } = await admin.from("google_connections").upsert({
-      teacher_id: stateRow.teacher_id,
-      google_account_email: email,
-      access_token: tokens.access_token,
-      refresh_token: tokens.refresh_token,
-      scope: tokens.scope ?? null,
-      token_type: tokens.token_type ?? null,
-      expires_at: new Date(Date.now() + tokens.expires_in * 1000).toISOString(),
-      connected_at: new Date().toISOString(),
-    });
-
-    if (upsertError) throw upsertError;
-
+  if (oauthError || !code) {
     await admin.from("google_oauth_states").delete().eq("state", state);
-
-    if (typeof stateRow.return_to === "string" && stateRow.return_to) {
-      return redirectResponse(stateRow.return_to);
-    }
-
-    return htmlResponse(renderPage("Google conectado", "Voce ja pode voltar para o GenGlish."));
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Erro inesperado.";
-    return htmlResponse(renderPage("Google nao foi conectado", message), { status: 500 });
+    return redirectResponse(withSearchParams(stateRow.return_to, { google_error: "denied" }));
   }
+
+  return redirectResponse(
+    withSearchParams(stateRow.return_to, { google_code: code, google_state: state }),
+  );
 });
 
 function renderPage(title: string, message: string) {

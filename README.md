@@ -50,7 +50,7 @@ Abra o endereço mostrado no terminal (normalmente `http://localhost:5173`). **N
 
 ### Integração opcional com Google
 
-Para conectar Calendar e Meet em um projeto Supabase próprio, aplique [`database/google_calendar_integration.sql`](database/google_calendar_integration.sql), configure o OAuth do Google e os secrets `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URI` e `GOOGLE_OAUTH_ALLOWED_RETURN_ORIGINS` no Supabase. Publique as funções em [`supabase/functions`](supabase/functions): `google-auth-start`, `google-auth-callback`, `google-status`, `google-disconnect` e `google-calendar-sync`. O callback precisa aceitar o retorno do Google sem JWT; as demais funções devem exigir autenticação. Os tokens OAuth ficam no servidor.
+Para conectar Calendar e Meet em um projeto Supabase próprio, aplique [`database/google_calendar_integration.sql`](database/google_calendar_integration.sql), configure o OAuth do Google e os secrets `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URI` e `GOOGLE_OAUTH_ALLOWED_RETURN_ORIGINS` no Supabase. Publique as funções em [`supabase/functions`](supabase/functions): `google-auth-start`, `google-auth-callback`, `google-auth-complete`, `google-status`, `google-disconnect` e `google-calendar-sync`. O callback precisa aceitar o retorno do Google sem JWT e apenas devolve o código ao app; quem troca o código pelos tokens é `google-auth-complete`, chamada pelo professor logado. As demais funções devem exigir autenticação. `GOOGLE_OAUTH_ALLOWED_RETURN_ORIGINS` é obrigatório (ex.: `https://seu-dominio.com,http://localhost:8080`). Os tokens OAuth ficam no servidor.
 
 ## Comandos úteis
 
