@@ -26,16 +26,26 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
+  // So muda quando troca o usuario logado. Renovacoes de token (que o Supabase faz ao
+  // voltar para a aba) trocam a session mas nao devem refazer o perfil nem travar a tela.
+  const [profileUser, setProfileUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [profileReady, setProfileReady] = useState(false);
 
   const syncTeacherProfile = useCallback((user: User) => ensureTeacherProfile(user), []);
 
+  const applySession = useCallback((nextSession: Session | null) => {
+    setSession(nextSession);
+    setProfileUser((current) =>
+      current?.id === nextSession?.user.id ? current : (nextSession?.user ?? null),
+    );
+  }, []);
+
   useEffect(() => {
     let active = true;
 
     if (!isSupabaseConfigured) {
-      setSession(null);
+      applySession(null);
       setProfileReady(false);
       setLoading(false);
       return () => {
@@ -45,34 +55,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     supabase.auth.getSession().then(({ data }) => {
       if (!active) return;
-      setSession(data.session);
+      applySession(data.session);
       setLoading(false);
     });
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
+      applySession(nextSession);
     });
 
     return () => {
       active = false;
       subscription.unsubscribe();
     };
-  }, []);
+  }, [applySession]);
 
   useEffect(() => {
     let active = true;
 
     async function syncProfile() {
-      if (!session?.user || !isSupabaseConfigured) {
+      if (!profileUser || !isSupabaseConfigured) {
         setProfileReady(false);
         return;
       }
 
       setProfileReady(false);
       try {
-        await syncTeacherProfile(session.user);
+        await syncTeacherProfile(profileUser);
         if (active) {
           setProfileReady(true);
         }
@@ -89,7 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [syncTeacherProfile, session]);
+  }, [syncTeacherProfile, profileUser]);
 
   const signIn = useCallback(async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({

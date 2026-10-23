@@ -391,11 +391,7 @@ export async function createLessonsSkippingExisting(
   };
 }
 
-export async function updateLesson(
-  id: string,
-  input: LessonInput,
-  createMakeupForAbsence = false,
-) {
+export async function updateLesson(id: string, input: LessonInput, createMakeupForAbsence = false) {
   const { error } = await supabase.from("lessons").update(input).eq("id", id);
 
   if (error) throw error;
@@ -762,9 +758,11 @@ async function syncLessonsWithGoogle(action: "upsert" | "delete", lessonIds: str
   let googleSkippedCount = 0;
   let googleFailedCount = 0;
 
-  for (const lessonId of lessonIds) {
-    const result = await syncLessonWithGoogle(action, lessonId);
+  const results = await mapWithConcurrency(lessonIds, googleSyncConcurrency, (lessonId) =>
+    syncLessonWithGoogle(action, lessonId),
+  );
 
+  for (const result of results) {
     if (result === "synced") {
       googleSyncedCount += 1;
     } else if (result === "skipped") {
@@ -775,4 +773,26 @@ async function syncLessonsWithGoogle(action: "upsert" | "delete", lessonIds: str
   }
 
   return { googleSyncedCount, googleSkippedCount, googleFailedCount };
+}
+
+// Poucas chamadas simultaneas a Edge Function para nao estourar limites do Google.
+const googleSyncConcurrency = 3;
+
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  mapper: (item: T) => Promise<R>,
+) {
+  const results: R[] = new Array(items.length);
+  let nextIndex = 0;
+
+  async function worker() {
+    while (nextIndex < items.length) {
+      const index = nextIndex++;
+      results[index] = await mapper(items[index]!);
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
 }
