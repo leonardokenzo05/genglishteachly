@@ -3,11 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
-  CalendarDays,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Clock,
   ExternalLink,
   Loader2,
   Pencil,
@@ -31,7 +29,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -44,6 +42,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { formatTime, initials } from "@/lib/format";
 import {
@@ -91,12 +90,29 @@ const durationOptions = ["45", "60", "90", "120"];
 const statusOptions: LessonStatus[] = ["scheduled", "completed", "canceled", "makeup", "absence"];
 
 const statusColors: Record<LessonStatus, string> = {
-  scheduled: "border-blue-500/25 bg-blue-500/10 text-blue-800",
-  completed: "border-emerald-500/25 bg-emerald-500/10 text-emerald-800",
-  canceled: "border-zinc-500/25 bg-zinc-500/10 text-zinc-800",
-  makeup: "border-amber-500/30 bg-amber-500/15 text-amber-900",
-  absence: "border-red-500/25 bg-red-500/10 text-red-800",
+  scheduled:
+    "border-blue-500/25 border-l-blue-500 bg-blue-500/10 text-blue-800 dark:bg-blue-500/20 dark:text-blue-100",
+  completed:
+    "border-emerald-500/25 border-l-emerald-500 bg-emerald-500/10 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-100",
+  canceled:
+    "border-zinc-500/25 border-l-zinc-400 bg-zinc-500/10 text-zinc-600 dark:bg-zinc-500/20 dark:text-zinc-300",
+  makeup:
+    "border-amber-500/30 border-l-amber-500 bg-amber-500/15 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100",
+  absence:
+    "border-red-500/25 border-l-red-500 bg-red-500/10 text-red-800 dark:bg-red-500/20 dark:text-red-100",
 };
+
+const statusDotColors: Record<LessonStatus, string> = {
+  scheduled: "bg-blue-500",
+  completed: "bg-emerald-500",
+  canceled: "bg-zinc-400",
+  makeup: "bg-amber-500",
+  absence: "bg-red-500",
+};
+
+// Faixa exibida quando a semana nao tem aulas.
+const defaultHourRange = { startHour: 8, endHour: 18 };
+const minVisibleHours = 4;
 
 const emptyStudents: Student[] = [];
 const emptyLessons: Lesson[] = [];
@@ -112,12 +128,14 @@ function Schedule() {
   );
   const [pendingAbsenceDecision, setPendingAbsenceDecision] =
     useState<PendingAbsenceDecision | null>(null);
+  const [pendingDeleteLesson, setPendingDeleteLesson] = useState<Lesson | null>(null);
   const [form, setForm] = useState<LessonForm>(() => buildInitialForm());
 
   const today = useMemo(() => startOfDay(new Date()), []);
   const weekStart = useMemo(() => {
     const start = startOfDay(new Date());
-    start.setDate(start.getDate() - start.getDay() + weekOffset * 7);
+    // Semana comeca na segunda-feira.
+    start.setDate(start.getDate() - ((start.getDay() + 6) % 7) + weekOffset * 7);
     return start;
   }, [weekOffset]);
   const weekEnd = useMemo(() => new Date(weekStart.getTime() + 7 * dayMs), [weekStart]);
@@ -154,9 +172,16 @@ function Schedule() {
     lessons.filter((lesson) => sameDay(new Date(lesson.start_time), day)),
   );
 
-  const weekLabel = `${formatWeekDate(days[0]!)} - ${formatWeekDate(days[6]!)}`;
-  const scheduledCount = lessons.filter((lesson) => lesson.status === "scheduled").length;
-  const completedCount = lessons.filter((lesson) => lesson.status === "completed").length;
+  // Sabado e domingo so aparecem quando tem aula neles.
+  const visibleDays = days
+    .map((day, index) => ({ day, lessons: lessonsByDay[index]! }))
+    .filter(({ day, lessons: dayLessons }) => !isWeekend(day) || dayLessons.length > 0);
+
+  const weekLabel = formatWeekRange(days[0]!, days[6]!);
+  const statusCounts = statusOptions.map((status) => ({
+    status,
+    count: lessons.filter((lesson) => lesson.status === status).length,
+  }));
 
   const createMutation = useMutation({
     mutationFn: ({
@@ -170,7 +195,9 @@ function Schedule() {
       await invalidateSchedule(queryClient);
       setIsFormOpen(false);
       const recurringLessons =
-        variables.input.status === "scheduled" ? buildMonthlyRecurringLessonInputs(variables.input) : [];
+        variables.input.status === "scheduled"
+          ? buildMonthlyRecurringLessonInputs(variables.input)
+          : [];
       if (recurringLessons.length > 0) {
         setPendingMonthlyLessons({
           studentName: studentsById.get(variables.input.student_id)?.name ?? "aluno",
@@ -270,6 +297,7 @@ function Schedule() {
     onSuccess: async () => {
       await invalidateSchedule(queryClient);
       setSelected(null);
+      setPendingDeleteLesson(null);
       toast.success("Aula excluida.");
     },
     onError: (error) => toast.error(getErrorMessage(error, "Nao foi possivel excluir a aula.")),
@@ -415,33 +443,30 @@ function Schedule() {
   }
 
   return (
-    <div className="space-y-6 p-4 md:p-6">
+    <div className="space-y-4 p-4 md:p-6">
       <PageHeader
         title="Agenda"
         description="Calendario semanal com aulas e horarios reais"
         actions={
           <>
-            <Button variant="outline" size="icon" onClick={() => setWeekOffset((week) => week - 1)}>
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <Button variant="outline" onClick={() => setWeekOffset(0)}>
-              Hoje
-            </Button>
-            <Button variant="outline" size="icon" onClick={() => setWeekOffset((week) => week + 1)}>
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => monthGoogleSyncMutation.mutate()}
-              disabled={isBusy}
-            >
-              {monthGoogleSyncMutation.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <RefreshCw className="h-4 w-4" />
-              )}
-              Sincronizar Google
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="Sincronizar mes com Google Calendar"
+                  onClick={() => monthGoogleSyncMutation.mutate()}
+                  disabled={isBusy}
+                >
+                  {monthGoogleSyncMutation.isPending ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-4 w-4" />
+                  )}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Sincronizar mes com Google Calendar</TooltipContent>
+            </Tooltip>
             <Button onClick={() => openCreate()} disabled={activeStudents.length === 0}>
               <Plus className="h-4 w-4" />
               Nova aula
@@ -450,10 +475,32 @@ function Schedule() {
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <SummaryCard icon={CalendarDays} label="Semana" value={weekLabel} />
-        <SummaryCard icon={Clock} label="Agendadas" value={`${scheduledCount} aulas`} />
-        <SummaryCard icon={CheckCircle2} label="Concluidas" value={`${completedCount} aulas`} />
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1">
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Semana anterior"
+              onClick={() => setWeekOffset((week) => week - 1)}
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            <Button variant="outline" onClick={() => setWeekOffset(0)} disabled={weekOffset === 0}>
+              Hoje
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Proxima semana"
+              onClick={() => setWeekOffset((week) => week + 1)}
+            >
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
+          <h2 className="text-lg font-semibold">{weekLabel}</h2>
+        </div>
+        <StatusLegend counts={statusCounts} />
       </div>
 
       {studentsQuery.isLoading || lessonsQuery.isLoading ? (
@@ -492,19 +539,18 @@ function Schedule() {
       ) : (
         <>
           <ScheduleGrid
-            days={days}
+            visibleDays={visibleDays}
             today={today}
-            lessonsByDay={lessonsByDay}
             studentsById={studentsById}
             onCreate={openCreate}
             onSelect={setSelected}
           />
 
-          <WeekCards
-            days={days}
+          <WeekList
+            visibleDays={visibleDays}
             today={today}
-            lessonsByDay={lessonsByDay}
             studentsById={studentsById}
+            onCreate={openCreate}
             onSelect={setSelected}
           />
         </>
@@ -516,9 +562,45 @@ function Schedule() {
         busy={isBusy}
         onClose={() => setSelected(null)}
         onEdit={openEdit}
-        onRemove={(lessonId) => deleteMutation.mutate(lessonId)}
+        onRemove={setPendingDeleteLesson}
         onStatusChange={requestStatusChange}
       />
+
+      <AlertDialog
+        open={pendingDeleteLesson !== null}
+        onOpenChange={(open) => {
+          if (!open && !deleteMutation.isPending) {
+            setPendingDeleteLesson(null);
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir esta aula?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingDeleteLesson &&
+                `${studentsById.get(pendingDeleteLesson.student_id)?.name ?? "Aluno removido"} · ${formatRecurringLessonDate(pendingDeleteLesson)}. `}
+              Essa acao nao pode ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteMutation.isPending}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className={buttonVariants({ variant: "destructive" })}
+              disabled={deleteMutation.isPending}
+              onClick={(event) => {
+                event.preventDefault();
+                if (pendingDeleteLesson) {
+                  deleteMutation.mutate(pendingDeleteLesson.id);
+                }
+              }}
+            >
+              {deleteMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+              Excluir aula
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog
         open={pendingAbsenceDecision !== null}
@@ -614,177 +696,203 @@ function Schedule() {
   );
 }
 
+type VisibleDay = { day: Date; lessons: Lesson[] };
+
 function ScheduleGrid({
-  days,
+  visibleDays,
   today,
-  lessonsByDay,
   studentsById,
   onCreate,
   onSelect,
 }: {
-  days: Date[];
+  visibleDays: VisibleDay[];
   today: Date;
-  lessonsByDay: Lesson[][];
   studentsById: Map<string, Student>;
   onCreate: (day?: Date, slot?: string) => void;
   onSelect: (lesson: Lesson) => void;
 }) {
-  const timeSlots = Array.from(
-    new Set(lessonsByDay.flat().map((lesson) => new Date(lesson.start_time).getHours())),
-  )
-    .sort((left, right) => left - right)
-    .map((hour) => `${String(hour).padStart(2, "0")}:00`);
+  const { startHour, endHour } = getHourRange(visibleDays.flatMap(({ lessons }) => lessons));
+  const hours = Array.from({ length: endHour - startHour }, (_, index) => startHour + index);
+  const rangeMinutes = (endHour - startHour) * 60;
+  const gridTemplateColumns = `3.5rem repeat(${visibleDays.length}, minmax(0, 1fr))`;
 
   return (
-    <Card>
-      <CardHeader className="border-b pb-3">
-        <div className="grid grid-cols-[3.5rem_repeat(7,minmax(6rem,1fr))] items-end gap-1.5 overflow-x-auto">
-          <div />
-          {days.map((day) => {
-            const isToday = sameDay(day, today);
-            return (
-              <button
-                key={day.toISOString()}
-                onClick={() => onCreate(day)}
-                className={`rounded-md border px-2 py-1.5 text-left transition hover:bg-accent ${
-                  isToday ? "border-primary bg-primary/5" : "border-transparent"
-                }`}
-              >
-                <div className="text-xs font-medium uppercase text-muted-foreground">
-                  {day.toLocaleDateString("pt-BR", { weekday: "short" })}
-                </div>
-                <div className={`text-lg font-semibold ${isToday ? "text-primary" : ""}`}>
-                  {day.getDate()}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </CardHeader>
-      <CardContent className="overflow-x-auto p-0">
-        <div className="min-w-[735px]">
-          {timeSlots.length === 0 && (
-            <p className="px-4 py-6 text-center text-sm text-muted-foreground">
-              Nenhuma aula nesta semana. Clique em um dia ou em Nova aula para agendar.
-            </p>
-          )}
-          {timeSlots.map((slot) => (
-            <div
-              key={slot}
-              className="grid grid-cols-[3.5rem_repeat(7,minmax(6rem,1fr))] border-b last:border-b-0"
-            >
-              <div className="border-r px-2 py-2 text-xs font-medium text-muted-foreground">
-                {slot}
-              </div>
-              {days.map((day, dayIndex) => {
-                const slotLessons = lessonsByDay[dayIndex]!.filter((lesson) =>
-                  isInSlot(lesson, slot),
-                );
-                return (
-                  <button
-                    key={`${day.toISOString()}-${slot}`}
-                    onClick={() => onCreate(day, slot)}
-                    className="min-h-14 border-r p-1 text-left transition hover:bg-accent/50 last:border-r-0"
+    <Card className="hidden overflow-hidden md:block">
+      <div className="overflow-x-auto">
+        <div className="min-w-[640px]">
+          <div className="grid border-b" style={{ gridTemplateColumns }}>
+            <div className="border-r" />
+            {visibleDays.map(({ day }) => {
+              const isToday = sameDay(day, today);
+              return (
+                <button
+                  key={day.toISOString()}
+                  onClick={() => onCreate(day)}
+                  className={`border-r px-3 py-2 text-left transition last:border-r-0 hover:bg-accent/50 ${
+                    isToday ? "bg-primary/5" : ""
+                  }`}
+                >
+                  <div className="text-xs font-medium uppercase text-muted-foreground">
+                    {day.toLocaleDateString("pt-BR", { weekday: "short" })}
+                  </div>
+                  <div
+                    className={`mt-0.5 inline-grid h-8 min-w-8 place-items-center rounded-full text-lg font-semibold ${
+                      isToday ? "bg-primary px-1.5 text-primary-foreground" : ""
+                    }`}
                   >
-                    <div className="space-y-1">
-                      {slotLessons.map((lesson) => {
-                        const student = studentsById.get(lesson.student_id);
-                        return (
-                          <div
-                            key={lesson.id}
-                            role="button"
-                            tabIndex={0}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              onSelect(lesson);
-                            }}
-                            onKeyDown={(event) => {
-                              if (event.key === "Enter" || event.key === " ") {
-                                event.preventDefault();
-                                onSelect(lesson);
-                              }
-                            }}
-                            className={`rounded-md border p-1.5 text-xs shadow-sm ${statusColors[lesson.status]}`}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold">{formatTime(lesson.start_time)}</span>
-                              <span>{lesson.duration_minutes}m</span>
-                            </div>
-                            <div className="mt-1 truncate font-medium">
-                              {student?.name ?? "Aluno removido"}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </button>
-                );
-              })}
+                    {day.getDate()}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Altura ligada ao viewport para o dia inteiro caber sem rolar a pagina. */}
+          <div className="grid h-[max(24rem,calc(100dvh-19rem))]" style={{ gridTemplateColumns }}>
+            <div className="flex flex-col border-r">
+              {hours.map((hour) => (
+                <div
+                  key={hour}
+                  className="flex-1 border-b border-border/60 px-2 pt-1 text-[11px] font-medium text-muted-foreground last:border-b-0"
+                >
+                  {formatHourSlot(hour)}
+                </div>
+              ))}
             </div>
-          ))}
+
+            {visibleDays.map(({ day, lessons }) => {
+              const isToday = sameDay(day, today);
+              return (
+                <div
+                  key={day.toISOString()}
+                  className={`relative border-r last:border-r-0 ${isToday ? "bg-primary/[0.03]" : ""}`}
+                >
+                  <div className="flex h-full flex-col">
+                    {hours.map((hour) => (
+                      <button
+                        key={hour}
+                        aria-label={`Agendar aula ${day.toLocaleDateString("pt-BR")} as ${formatHourSlot(hour)}`}
+                        onClick={() => onCreate(day, formatHourSlot(hour))}
+                        className="flex-1 border-b border-border/60 transition last:border-b-0 hover:bg-accent/50"
+                      />
+                    ))}
+                  </div>
+
+                  {layoutDayLessons(lessons).map(({ lesson, column, columnCount }) => {
+                    const start = new Date(lesson.start_time);
+                    const offsetMinutes =
+                      start.getHours() * 60 + start.getMinutes() - startHour * 60;
+                    const top = (offsetMinutes / rangeMinutes) * 100;
+                    const height = Math.min(
+                      (lesson.duration_minutes / rangeMinutes) * 100,
+                      100 - top,
+                    );
+                    const studentName =
+                      studentsById.get(lesson.student_id)?.name ?? "Aluno removido";
+                    return (
+                      <button
+                        key={lesson.id}
+                        onClick={() => onSelect(lesson)}
+                        title={`${studentName} · ${formatLessonTimeRange(lesson)} · ${lessonStatusLabels[lesson.status]}`}
+                        style={{
+                          top: `${top}%`,
+                          height: `${height}%`,
+                          left: `calc(${(column / columnCount) * 100}% + 2px)`,
+                          width: `calc(${100 / columnCount}% - 4px)`,
+                        }}
+                        className={`absolute overflow-hidden rounded-md border border-l-[3px] px-1.5 py-1 text-left text-xs leading-tight shadow-sm transition hover:z-10 hover:shadow-md focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${statusColors[lesson.status]}`}
+                      >
+                        <div className="truncate font-semibold">{studentName}</div>
+                        <div className="truncate opacity-80">{formatLessonTimeRange(lesson)}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
         </div>
-      </CardContent>
+      </div>
     </Card>
   );
 }
 
-function WeekCards({
-  days,
+function WeekList({
+  visibleDays,
   today,
-  lessonsByDay,
   studentsById,
+  onCreate,
   onSelect,
 }: {
-  days: Date[];
+  visibleDays: VisibleDay[];
   today: Date;
-  lessonsByDay: Lesson[][];
   studentsById: Map<string, Student>;
+  onCreate: (day?: Date, slot?: string) => void;
   onSelect: (lesson: Lesson) => void;
 }) {
   return (
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-7">
-      {days.map((day, index) => {
-        const dayLessons = lessonsByDay[index]!;
+    <div className="space-y-3 md:hidden">
+      {visibleDays.map(({ day, lessons }) => {
         const isToday = sameDay(day, today);
+        const sortedLessons = [...lessons].sort(
+          (left, right) => lessonStartMs(left) - lessonStartMs(right),
+        );
         return (
           <Card key={day.toISOString()} className={isToday ? "border-primary/50" : ""}>
-            <CardHeader className="pb-2">
-              <div className="flex items-baseline justify-between">
-                <CardTitle className="text-xs uppercase text-muted-foreground">
-                  {day.toLocaleDateString("pt-BR", { weekday: "short" })}
-                </CardTitle>
-                <span className={`text-lg font-semibold ${isToday ? "text-primary" : ""}`}>
-                  {day.getDate()}
+            <CardHeader className="flex-row items-center justify-between space-y-0 p-3 pb-2">
+              <CardTitle className="flex items-baseline gap-2 text-sm">
+                <span className={`text-lg ${isToday ? "text-primary" : ""}`}>{day.getDate()}</span>
+                <span className="font-medium capitalize text-muted-foreground">
+                  {day.toLocaleDateString("pt-BR", { weekday: "long" })}
                 </span>
-              </div>
+              </CardTitle>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                aria-label={`Agendar aula ${day.toLocaleDateString("pt-BR")}`}
+                onClick={() => onCreate(day)}
+              >
+                <Plus className="h-4 w-4" />
+              </Button>
             </CardHeader>
             <CardContent className="space-y-2 p-3 pt-0">
-              {dayLessons.length === 0 && (
-                <p className="text-xs text-muted-foreground/60">Sem aulas</p>
+              {sortedLessons.length === 0 && (
+                <p className="text-xs text-muted-foreground">Sem aulas</p>
               )}
-              {dayLessons.map((lesson) => {
-                const student = studentsById.get(lesson.student_id);
-                return (
-                  <button
-                    key={lesson.id}
-                    onClick={() => onSelect(lesson)}
-                    className={`w-full rounded-md border p-2 text-left transition hover:shadow-sm ${statusColors[lesson.status]}`}
-                  >
-                    <div className="flex items-center justify-between gap-2 text-[11px] font-medium opacity-80">
-                      <span>{formatTime(lesson.start_time)}</span>
-                      <span>{lesson.duration_minutes}m</span>
-                    </div>
-                    <div className="truncate text-xs font-semibold">
-                      {student?.name ?? "Aluno removido"}
-                    </div>
-                  </button>
-                );
-              })}
+              {sortedLessons.map((lesson) => (
+                <button
+                  key={lesson.id}
+                  onClick={() => onSelect(lesson)}
+                  className={`flex w-full items-center justify-between gap-3 rounded-md border border-l-[3px] px-3 py-2 text-left text-sm transition hover:shadow-sm ${statusColors[lesson.status]}`}
+                >
+                  <span className="truncate font-semibold">
+                    {studentsById.get(lesson.student_id)?.name ?? "Aluno removido"}
+                  </span>
+                  <span className="shrink-0 text-xs opacity-80">
+                    {formatLessonTimeRange(lesson)}
+                  </span>
+                </button>
+              ))}
             </CardContent>
           </Card>
         );
       })}
     </div>
+  );
+}
+
+function StatusLegend({ counts }: { counts: { status: LessonStatus; count: number }[] }) {
+  return (
+    <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      {counts.map(({ status, count }) => (
+        <li key={status} className="flex items-center gap-1.5">
+          <span className={`h-2 w-2 rounded-full ${statusDotColors[status]}`} />
+          {lessonStatusLabels[status]}
+          <span className="font-semibold text-foreground">{count}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -802,7 +910,7 @@ function LessonDetailsDialog({
   busy: boolean;
   onClose: () => void;
   onEdit: (lesson: Lesson) => void;
-  onRemove: (lessonId: string) => void;
+  onRemove: (lesson: Lesson) => void;
   onStatusChange: (lesson: Lesson, status: LessonStatus) => void;
 }) {
   return (
@@ -892,7 +1000,7 @@ function LessonDetailsDialog({
                   <Pencil className="h-4 w-4" />
                   Editar
                 </Button>
-                <Button variant="outline" disabled={busy} onClick={() => onRemove(lesson.id)}>
+                <Button variant="outline" disabled={busy} onClick={() => onRemove(lesson)}>
                   <Trash2 className="h-4 w-4" />
                   Excluir
                 </Button>
@@ -1038,30 +1146,6 @@ function LessonFormDialog({
   );
 }
 
-function SummaryCard({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: typeof CalendarDays;
-  label: string;
-  value: string;
-}) {
-  return (
-    <Card>
-      <CardContent className="flex items-center gap-3 p-4">
-        <div className="rounded-md bg-primary/10 p-2 text-primary">
-          <Icon className="h-4 w-4" />
-        </div>
-        <div>
-          <p className="text-xs text-muted-foreground">{label}</p>
-          <p className="text-sm font-semibold">{value}</p>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="grid gap-2">
@@ -1147,9 +1231,73 @@ function sameDay(left: Date, right: Date) {
   );
 }
 
-function isInSlot(lesson: Lesson, slot: string) {
-  const lessonHour = new Date(lesson.start_time).getHours();
-  return lessonHour === Number(slot.slice(0, 2));
+function isWeekend(date: Date) {
+  return date.getDay() === 0 || date.getDay() === 6;
+}
+
+function lessonStartMs(lesson: Lesson) {
+  return new Date(lesson.start_time).getTime();
+}
+
+// Do primeiro horario com aula ate o fim da ultima aula, sem buracos no meio.
+function getHourRange(lessons: Lesson[]) {
+  if (lessons.length === 0) return defaultHourRange;
+
+  let startHour = 24;
+  let endHour = 0;
+  for (const lesson of lessons) {
+    const start = new Date(lesson.start_time);
+    const startMinutes = start.getHours() * 60 + start.getMinutes();
+    startHour = Math.min(startHour, start.getHours());
+    endHour = Math.max(endHour, Math.ceil((startMinutes + lesson.duration_minutes) / 60));
+  }
+  endHour = Math.min(endHour, 24);
+
+  if (endHour - startHour < minVisibleHours) {
+    endHour = Math.min(24, startHour + minVisibleHours);
+    startHour = Math.max(0, endHour - minVisibleHours);
+  }
+
+  return { startHour, endHour };
+}
+
+type PositionedLesson = { lesson: Lesson; column: number; columnCount: number };
+
+// Aulas sobrepostas no mesmo dia dividem a largura da coluna.
+function layoutDayLessons(dayLessons: Lesson[]) {
+  const sorted = [...dayLessons].sort((left, right) => lessonStartMs(left) - lessonStartMs(right));
+  const positioned: PositionedLesson[] = [];
+  let cluster: PositionedLesson[] = [];
+  let columnEnds: number[] = [];
+  let clusterEnd = -Infinity;
+
+  const closeCluster = () => {
+    for (const item of cluster) item.columnCount = columnEnds.length;
+    cluster = [];
+    columnEnds = [];
+  };
+
+  for (const lesson of sorted) {
+    const start = lessonStartMs(lesson);
+    const end = start + lesson.duration_minutes * 60 * 1000;
+    if (start >= clusterEnd) closeCluster();
+
+    let column = columnEnds.findIndex((columnEnd) => columnEnd <= start);
+    if (column === -1) {
+      column = columnEnds.length;
+      columnEnds.push(end);
+    } else {
+      columnEnds[column] = end;
+    }
+
+    const item = { lesson, column, columnCount: 1 };
+    cluster.push(item);
+    positioned.push(item);
+    clusterEnd = Math.max(clusterEnd, end);
+  }
+  closeCluster();
+
+  return positioned;
 }
 
 function buildDateTime(date: string, time: string) {
@@ -1166,11 +1314,28 @@ function toInputTime(date: Date) {
   return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
-function formatWeekDate(date: Date) {
-  return date.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" });
+function formatWeekRange(start: Date, end: Date) {
+  const year = end.getFullYear();
+  if (start.getMonth() === end.getMonth()) {
+    const month = end.toLocaleDateString("pt-BR", { month: "long" });
+    return `${start.getDate()} – ${end.getDate()} de ${month} de ${year}`;
+  }
+
+  const format = (date: Date) =>
+    date.toLocaleDateString("pt-BR", { day: "numeric", month: "short" });
+  return `${format(start)} – ${format(end)} de ${year}`;
 }
 
-function formatRecurringLessonDate(lesson: LessonInput) {
+function formatHourSlot(hour: number) {
+  return `${String(hour).padStart(2, "0")}:00`;
+}
+
+function formatLessonTimeRange(lesson: Lesson) {
+  const end = new Date(lessonStartMs(lesson) + lesson.duration_minutes * 60 * 1000);
+  return `${formatTime(lesson.start_time)} – ${formatTime(end)}`;
+}
+
+function formatRecurringLessonDate(lesson: Pick<LessonInput, "start_time">) {
   const date = new Date(lesson.start_time);
   const day = date.toLocaleDateString("pt-BR", {
     weekday: "long",
