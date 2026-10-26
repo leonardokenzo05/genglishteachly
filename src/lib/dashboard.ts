@@ -1,6 +1,12 @@
 import { supabase } from "@/lib/supabase";
 import { addProfilePhotoDisplayUrls, getProfilePhotoDisplayUrl } from "@/lib/profile-photos";
-import type { InvoiceStatus, LessonStatus, Level, PaymentMethod } from "@/lib/students";
+import type {
+  InvoiceStatus,
+  LessonStatus,
+  Level,
+  MakeupLesson,
+  PaymentMethod,
+} from "@/lib/students";
 
 type TeacherRow = {
   name: string;
@@ -55,8 +61,12 @@ type DashboardPayment = {
   } | null;
 };
 
-type DashboardMakeup = {
-  id: string;
+export type DashboardMakeup = MakeupLesson & {
+  students: {
+    name: string;
+    photo_url: string | null;
+    photo_display_url: string | null;
+  } | null;
 };
 
 export type RevenuePoint = {
@@ -78,6 +88,7 @@ export type DashboardData = {
   todayLessons: DashboardLesson[];
   weekLessons: DashboardLesson[];
   recentPayments: DashboardPayment[];
+  pendingMakeups: DashboardMakeup[];
 };
 
 export async function getDashboardData(userId: string) {
@@ -122,6 +133,7 @@ export async function getDashboardData(userId: string) {
     todayLessons: getTodayLessons(lessons, now),
     weekLessons: lessons.slice(0, 6),
     recentPayments: payments.slice(0, 5),
+    pendingMakeups: makeups,
   } satisfies DashboardData;
 }
 
@@ -219,12 +231,25 @@ async function listRecentPayments(since: Date) {
 async function listPendingMakeups() {
   const { data, error } = await supabase
     .from("makeup_lessons")
-    .select("id")
-    .eq("status", "pending");
+    .select(
+      "id, student_id, original_lesson_id, makeup_lesson_id, original_date, scheduled_date, status, reason, students(name, photo_url)",
+    )
+    .eq("status", "pending")
+    .order("original_date", { ascending: true });
 
   if (error) throw error;
 
-  return (data ?? []) as DashboardMakeup[];
+  return Promise.all(
+    ((data ?? []) as unknown as DashboardMakeup[]).map(async (makeup) => ({
+      ...makeup,
+      students: makeup.students
+        ? {
+            ...makeup.students,
+            photo_display_url: await getProfilePhotoDisplayUrl(makeup.students.photo_url),
+          }
+        : null,
+    })),
+  );
 }
 
 function getTodayLessons(lessons: DashboardLesson[], now: Date) {

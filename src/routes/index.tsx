@@ -1,8 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import {
   AlertCircle,
   CalendarClock,
+  CalendarPlus,
+  ChevronRight,
   DollarSign,
   Loader2,
   Plus,
@@ -25,8 +28,16 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getDashboardData, type DashboardData } from "@/lib/dashboard";
-import { formatBRL, formatTime, initials } from "@/lib/format";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { ScheduleMakeupDialog } from "@/components/makeups/ScheduleMakeupDialog";
+import { getDashboardData, type DashboardData, type DashboardMakeup } from "@/lib/dashboard";
+import { formatBRL, formatDate, formatTime, initials } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { paymentMethodLabels } from "@/lib/students";
 
@@ -70,7 +81,17 @@ function Index() {
 }
 
 function DashboardContent({ data }: { data: DashboardData }) {
-  const cards = [
+  const [makeupsOpen, setMakeupsOpen] = useState(false);
+  const [makeupToSchedule, setMakeupToSchedule] = useState<DashboardMakeup | null>(null);
+  const unscheduledMakeups = data.pendingMakeups.filter((makeup) => !makeup.scheduled_date).length;
+
+  const cards: {
+    label: string;
+    value: string | number;
+    icon: typeof Users;
+    hint: string;
+    onClick?: () => void;
+  }[] = [
     {
       label: "Alunos ativos",
       value: data.stats.activeStudents,
@@ -99,7 +120,13 @@ function DashboardContent({ data }: { data: DashboardData }) {
       label: "Reposicoes pendentes",
       value: data.stats.pendingMakeups,
       icon: RefreshCw,
-      hint: "A agendar",
+      hint:
+        data.stats.pendingMakeups === 0
+          ? "Nenhuma pendente"
+          : unscheduledMakeups > 0
+            ? `${unscheduledMakeups} sem data - ver lista`
+            : "Todas com data - ver lista",
+      onClick: data.stats.pendingMakeups > 0 ? () => setMakeupsOpen(true) : undefined,
     },
   ];
 
@@ -127,20 +154,48 @@ function DashboardContent({ data }: { data: DashboardData }) {
       />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        {cards.map((card) => (
-          <Card key={card.label} className="border-border/70">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs font-medium text-muted-foreground">
-                {card.label}
-              </CardTitle>
-              <card.icon className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-semibold tracking-tight">{card.value}</div>
-              <p className="mt-1 text-[11px] text-muted-foreground">{card.hint}</p>
-            </CardContent>
-          </Card>
-        ))}
+        {cards.map((card) => {
+          const content = (
+            <Card
+              className={
+                card.onClick
+                  ? "h-full border-amber-500/40 bg-amber-500/5 transition-colors hover:border-amber-500/70 hover:bg-amber-500/10"
+                  : "h-full border-border/70"
+              }
+            >
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-xs font-medium text-muted-foreground">
+                  {card.label}
+                </CardTitle>
+                <card.icon
+                  className={
+                    card.onClick ? "h-4 w-4 text-amber-500" : "h-4 w-4 text-muted-foreground"
+                  }
+                />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-semibold tracking-tight">{card.value}</div>
+                <p className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground">
+                  {card.hint}
+                  {card.onClick && <ChevronRight className="h-3 w-3" />}
+                </p>
+              </CardContent>
+            </Card>
+          );
+
+          return card.onClick ? (
+            <button
+              key={card.label}
+              type="button"
+              onClick={card.onClick}
+              className="rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {content}
+            </button>
+          ) : (
+            <div key={card.label}>{content}</div>
+          );
+        })}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -250,6 +305,81 @@ function DashboardContent({ data }: { data: DashboardData }) {
           </CardContent>
         </Card>
       </div>
+
+      <Sheet open={makeupsOpen} onOpenChange={setMakeupsOpen}>
+        <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+          <SheetHeader>
+            <SheetTitle>Reposicoes pendentes</SheetTitle>
+            <SheetDescription>
+              Aulas perdidas que ainda precisam ser repostas, das mais antigas para as mais
+              recentes.
+            </SheetDescription>
+          </SheetHeader>
+          <div className="mt-6 space-y-3">
+            {data.pendingMakeups.length === 0 && (
+              <p className="text-sm text-muted-foreground">Nenhuma reposicao pendente.</p>
+            )}
+            {data.pendingMakeups.map((makeup) => (
+              <PendingMakeupRow
+                key={makeup.id}
+                makeup={makeup}
+                onSchedule={() => setMakeupToSchedule(makeup)}
+                onOpenStudent={() => setMakeupsOpen(false)}
+              />
+            ))}
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      <ScheduleMakeupDialog makeup={makeupToSchedule} onClose={() => setMakeupToSchedule(null)} />
+    </div>
+  );
+}
+
+function PendingMakeupRow({
+  makeup,
+  onSchedule,
+  onOpenStudent,
+}: {
+  makeup: DashboardMakeup;
+  onSchedule: () => void;
+  onOpenStudent: () => void;
+}) {
+  const student = makeup.students;
+  const daysPending = Math.max(
+    0,
+    Math.floor((Date.now() - new Date(makeup.original_date).getTime()) / (24 * 60 * 60 * 1000)),
+  );
+
+  return (
+    <div className="flex items-center gap-3 rounded-lg border border-border/70 p-3">
+      <Avatar className="h-9 w-9">
+        <AvatarImage src={student?.photo_display_url ?? undefined} />
+        <AvatarFallback>{initials(student?.name ?? "Aluno")}</AvatarFallback>
+      </Avatar>
+      <div className="min-w-0 flex-1">
+        <Link
+          to="/students/$id"
+          params={{ id: makeup.student_id }}
+          onClick={onOpenStudent}
+          className="block truncate text-sm font-medium hover:underline"
+        >
+          {student?.name ?? "Aluno"}
+        </Link>
+        <p className="text-xs text-muted-foreground">
+          Aula de {formatDate(makeup.original_date)}
+          {daysPending > 0 && ` - ha ${daysPending} dia${daysPending === 1 ? "" : "s"}`}
+        </p>
+        {makeup.scheduled_date && (
+          <p className="text-xs text-amber-600 dark:text-amber-400">
+            Agendada para {formatDate(makeup.scheduled_date)} - {formatTime(makeup.scheduled_date)}
+          </p>
+        )}
+      </div>
+      <Button variant="outline" size="sm" className="shrink-0" onClick={onSchedule}>
+        <CalendarPlus className="h-4 w-4" />
+        {makeup.scheduled_date ? "Reagendar" : "Agendar"}
+      </Button>
     </div>
   );
 }

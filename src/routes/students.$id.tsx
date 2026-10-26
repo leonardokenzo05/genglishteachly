@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ContractGeneratorDialog } from "@/components/contracts/ContractGeneratorDialog";
 import { ContractsTable } from "@/components/contracts/ContractsTable";
+import { ScheduleMakeupDialog } from "@/components/makeups/ScheduleMakeupDialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -68,7 +69,6 @@ import {
   materialTypeLabels,
   paymentMethodLabels,
   paymentMethodOptions,
-  scheduleMakeupLesson,
   setStudentActive,
   updateStudent,
   type Invoice,
@@ -166,28 +166,6 @@ function StudentProfile() {
     },
   });
 
-  const scheduleMakeupMutation = useMutation({
-    mutationFn: ({
-      makeupId,
-      input,
-    }: {
-      makeupId: string;
-      input: Parameters<typeof scheduleMakeupLesson>[1];
-    }) => scheduleMakeupLesson(makeupId, input),
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["student-profile", id] }),
-        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
-        queryClient.invalidateQueries({ queryKey: ["schedule-lessons"] }),
-      ]);
-      setMakeupToSchedule(null);
-      toast.success("Reposicao agendada.");
-    },
-    onError: (error) => {
-      toast.error(getMutationErrorMessage(error, "Nao foi possivel agendar a reposicao."));
-    },
-  });
-
   if (profileQuery.isLoading) {
     return (
       <div className="grid min-h-[320px] place-items-center p-6 text-sm text-muted-foreground">
@@ -278,30 +256,6 @@ function StudentProfile() {
     };
 
     paymentMutation.mutate(input);
-  }
-
-  function handleScheduleMakeup(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!makeupToSchedule) return;
-
-    const form = new FormData(event.currentTarget);
-    const date = getRequiredString(form, "date");
-    const startTime = getRequiredString(form, "start_time");
-    const duration = Number(form.get("duration"));
-    const startDate = buildDateTime(date, startTime);
-    const endDate = new Date(startDate.getTime() + duration * 60 * 1000);
-
-    scheduleMakeupMutation.mutate({
-      makeupId: makeupToSchedule.id,
-      input: {
-        student_id: makeupToSchedule.student_id,
-        start_time: startDate.toISOString(),
-        end_time: endDate.toISOString(),
-        duration_minutes: duration,
-        status: "makeup",
-        notes: getOptionalString(form, "notes"),
-      },
-    });
   }
 
   return (
@@ -686,24 +640,7 @@ function StudentProfile() {
         </TabsContent>
       </Tabs>
 
-      <Dialog open={!!makeupToSchedule} onOpenChange={(open) => !open && setMakeupToSchedule(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Agendar reposicao</DialogTitle>
-            <DialogDescription>
-              Escolha quando a aula pendente sera feita. A aula original foi em{" "}
-              {makeupToSchedule ? formatDate(makeupToSchedule.original_date) : ""}.
-            </DialogDescription>
-          </DialogHeader>
-          {makeupToSchedule && (
-            <MakeupScheduleForm
-              makeup={makeupToSchedule}
-              onSubmit={handleScheduleMakeup}
-              submitting={scheduleMakeupMutation.isPending}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      <ScheduleMakeupDialog makeup={makeupToSchedule} onClose={() => setMakeupToSchedule(null)} />
     </div>
   );
 }
@@ -872,71 +809,6 @@ function PaymentForm({
         <Button type="submit" disabled={submitting}>
           {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
           Registrar pagamento
-        </Button>
-      </DialogFooter>
-    </form>
-  );
-}
-
-function MakeupScheduleForm({
-  makeup,
-  onSubmit,
-  submitting,
-}: {
-  makeup: MakeupLesson;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-  submitting: boolean;
-}) {
-  const defaultDate = makeup.scheduled_date
-    ? toInputDate(new Date(makeup.scheduled_date))
-    : getTodayInputDate();
-  const defaultTime = makeup.scheduled_date
-    ? toInputTime(new Date(makeup.scheduled_date))
-    : toInputTime(new Date(makeup.original_date));
-
-  return (
-    <form onSubmit={onSubmit} className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Data" htmlFor="makeup_date">
-          <Input id="makeup_date" name="date" type="date" defaultValue={defaultDate} required />
-        </Field>
-        <Field label="Horario" htmlFor="makeup_start_time">
-          <Input
-            id="makeup_start_time"
-            name="start_time"
-            type="time"
-            step="900"
-            defaultValue={defaultTime}
-            required
-          />
-        </Field>
-        <Field label="Duracao" htmlFor="makeup_duration">
-          <Select name="duration" defaultValue="60" required>
-            <SelectTrigger id="makeup_duration">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {["45", "60", "90", "120"].map((duration) => (
-                <SelectItem key={duration} value={duration}>
-                  {duration} minutos
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-      </div>
-      <Field label="Observacoes" htmlFor="makeup_notes">
-        <Textarea
-          id="makeup_notes"
-          name="notes"
-          rows={3}
-          defaultValue={`Reposicao da aula de ${formatDate(makeup.original_date)}`}
-        />
-      </Field>
-      <DialogFooter>
-        <Button type="submit" disabled={submitting}>
-          {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-          Agendar reposicao
         </Button>
       </DialogFooter>
     </form>
@@ -1166,22 +1038,6 @@ function getTodayInputDate() {
   return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(
     today.getDate(),
   ).padStart(2, "0")}`;
-}
-
-function buildDateTime(date: string, time: string) {
-  const [year, month, day] = date.split("-").map(Number);
-  const [hours, minutes] = time.split(":").map(Number);
-  return new Date(year!, month! - 1, day!, hours, minutes, 0, 0);
-}
-
-function toInputDate(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
-    date.getDate(),
-  ).padStart(2, "0")}`;
-}
-
-function toInputTime(date: Date) {
-  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
 async function invalidateStudentData(
