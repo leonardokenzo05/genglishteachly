@@ -10,7 +10,7 @@ export type Level = "A1" | "A2" | "B1" | "B2" | "C1" | "C2";
 export type PaymentMethod = "pix" | "credit_card" | "cash" | "bank_transfer" | "boleto";
 export type LessonStatus = "scheduled" | "completed" | "canceled" | "makeup" | "absence";
 export type InvoiceStatus = "pending" | "paid" | "partial" | "overdue" | "canceled";
-export type MaterialType = "pdf" | "docx" | "slides" | "video" | "link";
+export type MaterialType = "pdf" | "docx" | "slides" | "video" | "link" | "note";
 export type MakeupStatus = "pending" | "completed" | "canceled";
 
 export type Student = {
@@ -211,6 +211,7 @@ export const materialTypeLabels: Record<MaterialType, string> = {
   slides: "Slides",
   video: "Video",
   link: "Link",
+  note: "Anotação",
 };
 
 export const makeupStatusLabels: Record<MakeupStatus, string> = {

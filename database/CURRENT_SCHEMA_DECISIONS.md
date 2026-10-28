@@ -50,7 +50,11 @@ Examples:
 - Lesson status: `scheduled`, `completed`, `canceled`, `makeup`, `absence`
 - Invoice status: `pending`, `paid`, `partial`, `overdue`, `canceled`
 - Payment method: `pix`, `credit_card`, `cash`, `bank_transfer`, `boleto`
-- Material type: `pdf`, `docx`, `slides`, `video`, `link`
+- Material type: `pdf`, `docx`, `slides`, `video`, `link`, `note`
+
+`note` materials keep plain text in `materials.content` and have no file or
+link. They are private to the teacher: `is_material_type_shareable()` blocks
+them from `student_materials` and `lesson_materials`.
 
 Portuguese labels such as "Concluida", "Reposicao", and "Cartao" should be
 handled in the frontend presentation layer.

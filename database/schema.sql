@@ -18,7 +18,7 @@ CREATE TYPE level_enum AS ENUM ('A1', 'A2', 'B1', 'B2', 'C1', 'C2');
 CREATE TYPE class_status_enum AS ENUM ('scheduled', 'completed', 'canceled', 'makeup', 'absence');
 CREATE TYPE invoice_status_enum AS ENUM ('pending', 'paid', 'partial', 'overdue', 'canceled');
 CREATE TYPE payment_method_enum AS ENUM ('pix', 'credit_card', 'cash', 'bank_transfer', 'boleto');
-CREATE TYPE material_type_enum AS ENUM ('pdf', 'docx', 'slides', 'video', 'link');
+CREATE TYPE material_type_enum AS ENUM ('pdf', 'docx', 'slides', 'video', 'link', 'note');
 CREATE TYPE makeup_status_enum AS ENUM ('pending', 'completed', 'canceled');
 CREATE TYPE contract_status_enum AS ENUM ('draft', 'sent', 'signed', 'ended', 'canceled');
 
@@ -170,15 +170,17 @@ CREATE TABLE materials (
     description TEXT,
     file_path TEXT,
     external_url TEXT,
+    content TEXT,
     category VARCHAR(100),
     type material_type_enum NOT NULL,
     tags TEXT[],
     size_bytes BIGINT CHECK (size_bytes IS NULL OR size_bytes >= 0),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
-    CHECK (
-        (type = 'link' AND external_url IS NOT NULL)
-        OR (type <> 'link' AND file_path IS NOT NULL)
+    CONSTRAINT materials_source_check CHECK (
+        (type::text = 'link' AND external_url IS NOT NULL)
+        OR (type::text = 'note' AND file_path IS NULL AND external_url IS NULL)
+        OR (type::text NOT IN ('link', 'note') AND file_path IS NOT NULL)
     )
 );
 
@@ -513,6 +515,40 @@ BEGIN
     );
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+-- Notes are private to the teacher. To allow sharing them, return TRUE for
+-- 'note' here and update shareableMaterialTypes in src/lib/materials.ts.
+CREATE OR REPLACE FUNCTION is_material_type_shareable(p_type TEXT)
+RETURNS BOOLEAN AS $$
+BEGIN
+    RETURN p_type <> 'note';
+END;
+$$ LANGUAGE plpgsql IMMUTABLE SET search_path = public;
+
+CREATE OR REPLACE FUNCTION ensure_material_is_shareable()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_type TEXT;
+BEGIN
+    SELECT type::text INTO v_type
+    FROM public.materials
+    WHERE id = NEW.material_id;
+
+    IF v_type IS NOT NULL AND NOT public.is_material_type_shareable(v_type) THEN
+        RAISE EXCEPTION 'Anotacoes sao privadas e nao podem ser compartilhadas.';
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+CREATE TRIGGER trg_ensure_student_material_shareable
+    BEFORE INSERT OR UPDATE ON student_materials
+    FOR EACH ROW EXECUTE FUNCTION ensure_material_is_shareable();
+
+CREATE TRIGGER trg_ensure_lesson_material_shareable
+    BEFORE INSERT OR UPDATE ON lesson_materials
+    FOR EACH ROW EXECUTE FUNCTION ensure_material_is_shareable();
 
 -- ----------------------------------------------------------------------------
 -- 9. STORAGE

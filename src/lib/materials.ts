@@ -19,6 +19,7 @@ export type Material = {
   description: string | null;
   file_path: string | null;
   external_url: string | null;
+  content: string | null;
   category: string | null;
   type: MaterialType;
   tags: string[] | null;
@@ -39,7 +40,23 @@ export type MaterialInput = {
   type: MaterialType;
   file?: File | null;
   external_url?: string | null;
+  content?: string | null;
 };
+
+export type NoteInput = {
+  title: string;
+  content: string;
+  folder_id: string | null;
+};
+
+// Material types that can be shared with students or assigned to lessons.
+// Notes are private for now; this list mirrors is_material_type_shareable()
+// in the database, so change both together.
+export const shareableMaterialTypes: MaterialType[] = ["pdf", "docx", "slides", "video", "link"];
+
+export function isMaterialShareable(material: Pick<Material, "type">) {
+  return shareableMaterialTypes.includes(material.type);
+}
 
 const materialsBucket = "materials";
 
@@ -127,6 +144,7 @@ export async function createMaterial(input: MaterialInput) {
       description: input.description,
       file_path: filePath,
       external_url: input.external_url,
+      content: input.content ?? null,
       category: null,
       type: input.type,
       tags: [],
@@ -143,6 +161,21 @@ export async function createMaterial(input: MaterialInput) {
   }
 
   return data.id as string;
+}
+
+export async function updateMaterialNote(materialId: string, input: NoteInput) {
+  const user = await getCurrentUser();
+  const { data, error } = await supabase
+    .from("materials")
+    .update({ title: input.title, content: input.content, folder_id: input.folder_id })
+    .eq("id", materialId)
+    .eq("teacher_id", user.id)
+    .eq("type", "note")
+    .select("*")
+    .single();
+
+  if (error) throw error;
+  return data as Material;
 }
 
 export async function deleteMaterial(materialId: string) {

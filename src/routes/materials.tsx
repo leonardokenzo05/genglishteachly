@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { toast } from "sonner";
 import {
   Download,
@@ -15,6 +15,7 @@ import {
   Plus,
   Presentation,
   Search,
+  StickyNote,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -37,6 +38,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -53,6 +55,7 @@ import {
   listMaterialFolders,
   listMaterials,
   renameMaterialFolder,
+  updateMaterialNote,
   type Material,
   type MaterialFolder,
 } from "@/lib/materials";
@@ -66,7 +69,15 @@ export const Route = createFileRoute("/materials")({
 
 const allFoldersValue = "all";
 const noFolderValue = "none";
-const typeFilters: Array<"all" | MaterialType> = ["all", "pdf", "docx", "slides", "video", "link"];
+const typeFilters: Array<"all" | MaterialType> = [
+  "all",
+  "pdf",
+  "docx",
+  "slides",
+  "video",
+  "link",
+  "note",
+];
 const materialTypeOptions: MaterialType[] = ["pdf", "docx", "slides", "video", "link"];
 
 const typeIcon: Record<MaterialType, React.ComponentType<{ className?: string }>> = {
@@ -75,12 +86,24 @@ const typeIcon: Record<MaterialType, React.ComponentType<{ className?: string }>
   slides: Presentation,
   video: FileVideo,
   link: LinkIcon,
+  note: StickyNote,
 };
+
+const noteAutosaveDelayMs = 800;
+const untitledNoteTitle = "Sem título";
 
 type FolderForm = {
   name: string;
   parentId: string;
 };
+
+type NoteEditorState = {
+  note: Material | null;
+  folderId: string;
+  session: number;
+};
+
+type NoteSaveStatus = "idle" | "pending" | "saving" | "saved" | "error";
 
 type MaterialForm = {
   title: string;
@@ -108,6 +131,8 @@ function Materials() {
     parentId: noFolderValue,
   });
   const [materialForm, setMaterialForm] = useState<MaterialForm>(() => buildMaterialForm());
+  const [noteEditor, setNoteEditor] = useState<NoteEditorState | null>(null);
+  const [noteEditorOpen, setNoteEditorOpen] = useState(false);
 
   const foldersQuery = useQuery({
     queryKey: ["material-folders"],
@@ -248,6 +273,15 @@ function Materials() {
     setMaterialDialogOpen(true);
   }
 
+  function openNoteEditor(note: Material | null = null) {
+    setNoteEditor({
+      note,
+      folderId: selectedFolderId === allFoldersValue ? noFolderValue : selectedFolderId,
+      session: Date.now(),
+    });
+    setNoteEditorOpen(true);
+  }
+
   function saveMaterial() {
     const title = materialForm.title.trim();
     if (!title) return;
@@ -272,6 +306,10 @@ function Materials() {
             <Button variant="outline" onClick={() => openFolderDialog()}>
               <FolderPlus className="h-4 w-4" />
               Nova pasta
+            </Button>
+            <Button variant="outline" onClick={() => openNoteEditor()}>
+              <StickyNote className="h-4 w-4" />
+              Nova anotação
             </Button>
             <Button onClick={openMaterialDialog}>
               <Upload className="h-4 w-4" />
@@ -392,6 +430,7 @@ function Materials() {
                     deleteMutation.isPending && deleteMutation.variables?.id === material.id
                   }
                   onDelete={() => deleteMutation.mutate(material)}
+                  onOpenNote={() => openNoteEditor(material)}
                 />
               ))}
             </div>
@@ -464,6 +503,16 @@ function Materials() {
         onFormChange={setMaterialForm}
         onSave={saveMaterial}
       />
+      {noteEditor && (
+        <NoteEditorDialog
+          key={noteEditor.session}
+          open={noteEditorOpen}
+          note={noteEditor.note}
+          initialFolderId={noteEditor.folderId}
+          folders={folders}
+          onOpenChange={setNoteEditorOpen}
+        />
+      )}
     </div>
   );
 }
@@ -606,17 +655,26 @@ function MaterialCard({
   deleteBusy,
   deleting,
   onDelete,
+  onOpenNote,
 }: {
   material: Material;
   folder?: MaterialFolder;
   deleteBusy: boolean;
   deleting: boolean;
   onDelete: () => void;
+  onOpenNote: () => void;
 }) {
   const [opening, setOpening] = useState(false);
   const Icon = typeIcon[material.type] ?? FileText;
+  const isNote = material.type === "note";
+  const preview = isNote ? material.content : material.description;
 
   async function openMaterial() {
+    if (isNote) {
+      onOpenNote();
+      return;
+    }
+
     setOpening(true);
     try {
       const url = await getMaterialDownloadUrl(material);
@@ -644,8 +702,14 @@ function MaterialCard({
           </Badge>
         </div>
         <h3 className="line-clamp-2 text-sm font-semibold">{material.title}</h3>
-        {material.description && (
-          <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{material.description}</p>
+        {preview && (
+          <p
+            className={`mt-1 whitespace-pre-line text-xs text-muted-foreground ${
+              isNote ? "line-clamp-3" : "line-clamp-2"
+            }`}
+          >
+            {preview}
+          </p>
         )}
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
           <Badge variant="secondary" className="max-w-full text-[10px]">
@@ -658,7 +722,11 @@ function MaterialCard({
           ))}
         </div>
         <div className="mt-3 flex items-center justify-between gap-3">
-          <p className="text-[10px] text-muted-foreground">{formatBytes(material.size_bytes)}</p>
+          <p className="text-[10px] text-muted-foreground">
+            {isNote
+              ? `Editado em ${formatNoteDate(material.updated_at)}`
+              : formatBytes(material.size_bytes)}
+          </p>
           <div className="flex items-center gap-1">
             <Button
               variant="outline"
@@ -668,6 +736,8 @@ function MaterialCard({
             >
               {opening ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : isNote ? (
+                <Pencil className="h-3.5 w-3.5" />
               ) : (
                 <Download className="h-3.5 w-3.5" />
               )}
@@ -908,6 +978,196 @@ function MaterialFormDialog({
   );
 }
 
+function NoteEditorDialog({
+  open,
+  note,
+  initialFolderId,
+  folders,
+  onOpenChange,
+}: {
+  open: boolean;
+  note: Material | null;
+  initialFolderId: string;
+  folders: MaterialFolder[];
+  onOpenChange: (open: boolean) => void;
+}) {
+  const queryClient = useQueryClient();
+  const [title, setTitle] = useState(note?.title ?? "");
+  const [content, setContent] = useState(note?.content ?? "");
+  const [folderId, setFolderId] = useState(
+    note ? (note.folder_id ?? noFolderValue) : initialFolderId,
+  );
+  const [status, setStatus] = useState<NoteSaveStatus>(note ? "saved" : "idle");
+  const noteIdRef = useRef(note?.id ?? null);
+  const draftRef = useRef({ title, content, folderId });
+  const dirtyRef = useRef(false);
+  const savingRef = useRef(false);
+  const timerRef = useRef<number | undefined>(undefined);
+  draftRef.current = { title, content, folderId };
+
+  // Saves the latest draft. Edits made while a save is running are picked up
+  // by a follow-up save, so requests never overlap.
+  const saveNow = useCallback(async () => {
+    window.clearTimeout(timerRef.current);
+    if (!dirtyRef.current || savingRef.current) return;
+
+    const draft = draftRef.current;
+    if (!noteIdRef.current && !draft.title.trim() && !draft.content.trim()) return;
+
+    dirtyRef.current = false;
+    savingRef.current = true;
+    setStatus("saving");
+
+    const input = {
+      title: draft.title.trim() || untitledNoteTitle,
+      content: draft.content,
+      folder_id: draft.folderId === noFolderValue ? null : draft.folderId,
+    };
+    let saved = false;
+
+    try {
+      if (noteIdRef.current) {
+        await updateMaterialNote(noteIdRef.current, input);
+      } else {
+        noteIdRef.current = await createMaterial({ ...input, description: null, type: "note" });
+      }
+      saved = true;
+      void queryClient.invalidateQueries({ queryKey: ["materials"] });
+    } catch (error) {
+      console.error("Could not save note", error);
+      dirtyRef.current = true;
+      setStatus("error");
+      toast.error(getErrorMessage(error, "Não foi possível salvar a anotação."));
+    } finally {
+      savingRef.current = false;
+    }
+
+    if (!saved) return;
+    if (dirtyRef.current) {
+      void saveNow();
+    } else {
+      setStatus("saved");
+    }
+  }, [queryClient]);
+
+  // Flush pending edits if the page unmounts with the editor open.
+  useEffect(() => () => void saveNow(), [saveNow]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    function warnUnsaved(event: BeforeUnloadEvent) {
+      if (!dirtyRef.current && !savingRef.current) return;
+      event.preventDefault();
+    }
+
+    window.addEventListener("beforeunload", warnUnsaved);
+    return () => window.removeEventListener("beforeunload", warnUnsaved);
+  }, [open]);
+
+  function scheduleSave() {
+    dirtyRef.current = true;
+    setStatus("pending");
+    window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => void saveNow(), noteAutosaveDelayMs);
+  }
+
+  function handleOpenChange(nextOpen: boolean) {
+    if (!nextOpen) void saveNow();
+    onOpenChange(nextOpen);
+  }
+
+  const statusLabel: Record<NoteSaveStatus, string> = {
+    idle: "As alterações são salvas automaticamente.",
+    pending: "Salvando...",
+    saving: "Salvando...",
+    saved: "Salvo",
+    error: "Não foi possível salvar.",
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{note ? "Anotação" : "Nova anotação"}</DialogTitle>
+        </DialogHeader>
+        <div className="grid gap-4">
+          <div className="grid gap-4 md:grid-cols-[1fr_14rem]">
+            <div className="grid gap-2">
+              <Label htmlFor="note-title">Titulo</Label>
+              <Input
+                id="note-title"
+                autoFocus={!note}
+                maxLength={255}
+                value={title}
+                onChange={(event) => {
+                  setTitle(event.target.value);
+                  scheduleSave();
+                }}
+                placeholder="Ex.: Ideias para a aula da Ana"
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label>Pasta</Label>
+              <Select
+                value={folderId}
+                onValueChange={(value) => {
+                  setFolderId(value);
+                  scheduleSave();
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={noFolderValue}>Sem pasta</SelectItem>
+                  {folders.map((folder) => (
+                    <SelectItem key={folder.id} value={folder.id}>
+                      {buildFolderPath(folders, folder)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <Textarea
+            aria-label="Conteúdo da anotação"
+            autoFocus={!!note}
+            value={content}
+            onChange={(event) => {
+              setContent(event.target.value);
+              scheduleSave();
+            }}
+            placeholder="Escreva sua anotação..."
+            className="min-h-72 resize-y"
+          />
+          <div className="flex items-center justify-between gap-3">
+            <p
+              className={`flex items-center gap-1.5 text-xs ${
+                status === "error" ? "text-destructive" : "text-muted-foreground"
+              }`}
+              aria-live="polite"
+            >
+              {(status === "pending" || status === "saving") && (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              )}
+              {statusLabel[status]}
+            </p>
+            <div className="flex gap-2">
+              {status === "error" && (
+                <Button variant="outline" onClick={() => void saveNow()}>
+                  Tentar novamente
+                </Button>
+              )}
+              <Button onClick={() => handleOpenChange(false)}>Concluir</Button>
+            </div>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function EmptyState({
   icon: Icon,
   title,
@@ -940,10 +1200,20 @@ function matchesSearch(material: Material, query: string, folders: MaterialFolde
   return [
     material.title,
     material.description ?? "",
+    material.content ?? "",
     folderName,
     material.external_url ?? "",
     ...(material.tags ?? []),
   ].some((value) => value.toLowerCase().includes(normalizedQuery));
+}
+
+function formatNoteDate(value: string) {
+  return new Date(value).toLocaleDateString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 function getFolder(folders: MaterialFolder[], folderId: string | null) {
