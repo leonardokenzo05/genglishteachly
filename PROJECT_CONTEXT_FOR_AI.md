@@ -121,6 +121,7 @@ Implemented:
 - Invoice creation from student profile and financial page.
 - Invoice deletion from the financial page with confirmation; deleting an invoice removes its linked payments through the existing database cascade.
 - Recurring invoice creation from the new student flow: after a student is created, the UI asks whether to launch recurring invoices and can create the next 12 monthly invoices in `invoices`.
+- The student profile Financial tab has a "Gerar faturas recorrentes" button (active students only) that reuses `createRecurringInvoicesForStudent` to create the next 12 monthly invoices; months that already have an invoice are skipped, so it is safe to run again after the series ends or for students created without recurring invoices. Implemented in commit `f8244b57afdd709ca3d3f629058fa0d310ea6087`.
 - Payment registration against invoices.
 - Real dashboard data from Supabase.
 - Real financial page with filters and payment registration.
