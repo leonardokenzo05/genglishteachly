@@ -124,6 +124,7 @@ Implemented:
 - Payment registration against invoices.
 - Real dashboard data from Supabase.
 - Real financial page with filters and payment registration.
+- Financial invoices table can be filtered by student name (case- and accent-insensitive), combined with the open/paid/all status filter. Implemented in commit `a928a3d3e08e48aa49ca99e8aed4cc57f542f243`.
 - Real schedule page using `students` and `lessons`.
 - Lesson creation, editing, deletion, and status updates in Supabase.
 - Absence-to-makeup flow implemented in commit `0feda1c`: when a teacher marks a lesson as `absence`, the schedule asks whether to generate a pending makeup; accepting creates a `makeup_lessons` row linked to the original lesson, declining only records the absence.
