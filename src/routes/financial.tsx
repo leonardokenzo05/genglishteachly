@@ -7,6 +7,7 @@ import {
   Loader2,
   Plus,
   Receipt,
+  Search,
   Trash2,
   TrendingUp,
   WalletCards,
@@ -102,6 +103,7 @@ export const Route = createFileRoute("/financial")({
 function Financial() {
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<FinancialFilter>("open");
+  const [studentFilter, setStudentFilter] = useState("");
   const [paymentInvoiceId, setPaymentInvoiceId] = useState<string | null>(null);
   const [invoiceOpen, setInvoiceOpen] = useState(false);
   const [selectedStudentId, setSelectedStudentId] = useState("");
@@ -163,10 +165,15 @@ function Financial() {
   const invoices = financialQuery.data?.invoices ?? EMPTY_INVOICES;
   const students = financialQuery.data?.students ?? EMPTY_STUDENTS;
   const selectedStudent = students.find((student) => student.id === selectedStudentId) ?? null;
-  const filteredInvoices = useMemo(
-    () => filterFinancialInvoices(invoices, filter),
-    [filter, invoices],
-  );
+  const filteredInvoices = useMemo(() => {
+    const normalizedStudentFilter = normalizeSearch(studentFilter);
+
+    return filterFinancialInvoices(invoices, filter).filter(
+      (invoice) =>
+        normalizedStudentFilter.length === 0 ||
+        normalizeSearch(invoice.students?.name ?? "").includes(normalizedStudentFilter),
+    );
+  }, [filter, invoices, studentFilter]);
 
   function handleCreatePayment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -332,18 +339,29 @@ function Financial() {
               {filteredInvoices.length} de {invoices.length} faturas
             </p>
           </div>
-          <div className="flex rounded-md border border-border p-1">
-            {filterOptions.map((option) => (
-              <Button
-                key={option.value}
-                type="button"
-                variant={filter === option.value ? "secondary" : "ghost"}
-                size="sm"
-                onClick={() => setFilter(option.value)}
-              >
-                {option.label}
-              </Button>
-            ))}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="relative sm:w-64">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={studentFilter}
+                onChange={(event) => setStudentFilter(event.target.value)}
+                placeholder="Filtrar por aluno"
+                className="pl-9"
+              />
+            </div>
+            <div className="flex rounded-md border border-border p-1">
+              {filterOptions.map((option) => (
+                <Button
+                  key={option.value}
+                  type="button"
+                  variant={filter === option.value ? "secondary" : "ghost"}
+                  size="sm"
+                  onClick={() => setFilter(option.value)}
+                >
+                  {option.label}
+                </Button>
+              ))}
+            </div>
           </div>
         </div>
         <Table>
@@ -746,6 +764,14 @@ function getMutationErrorMessage(error: unknown, fallback: string) {
   }
 
   return fallback;
+}
+
+function normalizeSearch(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
 }
 
 function isSupabaseError(error: unknown): error is { code: string } {
