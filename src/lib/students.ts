@@ -670,7 +670,7 @@ function buildRecurringInvoiceInputs(
       status: "pending" as const,
       due_date: buildDueDate(invoiceDate, student.due_day),
       payment_method: student.payment_method,
-      notes: "Fatura recorrente gerada no cadastro do aluno.",
+      notes: "Fatura recorrente gerada automaticamente.",
     };
   });
 }

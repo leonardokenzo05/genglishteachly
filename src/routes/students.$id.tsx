@@ -13,6 +13,7 @@ import {
   Plus,
   Receipt,
   ReceiptText,
+  Repeat,
   Target,
   TrendingUp,
 } from "lucide-react";
@@ -61,6 +62,7 @@ import { formatBRL, formatDate, formatTime, initials } from "@/lib/format";
 import {
   createInvoicePayment,
   createMonthlyInvoiceForStudent,
+  createRecurringInvoicesForStudent,
   getStudentProfileData,
   invoiceStatusLabels,
   lessonStatusLabels,
@@ -151,6 +153,33 @@ function StudentProfile() {
     },
     onError: (error) => {
       toast.error(getMutationErrorMessage(error, "Nao foi possivel gerar a fatura."));
+    },
+  });
+
+  const recurringInvoicesMutation = useMutation({
+    mutationFn: (student: Student) => createRecurringInvoicesForStudent(student),
+    onSuccess: async (createdCount) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["student-profile", id] }),
+        queryClient.invalidateQueries({ queryKey: ["financial"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+      ]);
+
+      if (createdCount === 0) {
+        toast.info("Os proximos 12 meses ja tinham fatura. Nada foi criado.");
+        return;
+      }
+
+      toast.success(
+        createdCount === 1
+          ? "1 fatura recorrente lancada."
+          : `${createdCount} faturas recorrentes lancadas.`,
+      );
+    },
+    onError: (error) => {
+      toast.error(
+        getMutationErrorMessage(error, "Nao foi possivel lancar as faturas recorrentes."),
+      );
     },
   });
 
@@ -435,8 +464,41 @@ function StudentProfile() {
 
         <TabsContent value="financial">
           <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
               <CardTitle className="text-base">Contas a receber</CardTitle>
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!student.active || recurringInvoicesMutation.isPending}
+                  >
+                    {recurringInvoicesMutation.isPending ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Repeat className="h-4 w-4" />
+                    )}
+                    Gerar faturas recorrentes
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Gerar faturas recorrentes?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      O sistema vai criar as mensalidades dos proximos 12 meses a partir do proximo
+                      vencimento (dia {student.due_day}), no valor de{" "}
+                      {formatBRL(student.lesson_price * student.weekly_frequency * 4)}. Meses que ja
+                      tem fatura serao mantidos como estao.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                    <AlertDialogAction onClick={() => recurringInvoicesMutation.mutate(student)}>
+                      Gerar
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
             </CardHeader>
             <CardContent className="divide-y divide-border">
               {invoices.length === 0 && (
