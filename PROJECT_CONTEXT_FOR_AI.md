@@ -126,6 +126,7 @@ Implemented:
 - Real dashboard data from Supabase.
 - Real financial page with filters and payment registration.
 - Financial invoices table can be filtered by student name (case- and accent-insensitive), combined with the open/paid/all status filter. Implemented in commit `a928a3d3e08e48aa49ca99e8aed4cc57f542f243`.
+- Financial invoices table has a due date filter (`dueFilter` in `src/routes/financial.tsx`), combined with the student name and status filters: "Vencimento ate este mes" (default; due month <= current month, so overdue invoices stay visible and future recurring invoices are hidden), "Todos os vencimentos", or one specific month (options built from the loaded invoices' `due_date` months). Filtering is client-side. Implemented in commit `6f205bdab7a036b18a679c1ec00c068870c416ff`.
 - Real schedule page using `students` and `lessons`.
 - Lesson creation, editing, deletion, and status updates in Supabase.
 - Absence-to-makeup flow implemented in commit `0feda1c`: when a teacher marks a lesson as `absence`, the schedule asks whether to generate a pending makeup; accepting creates a `makeup_lessons` row linked to the original lesson, declining only records the absence.
