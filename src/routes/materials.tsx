@@ -1,9 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type KeyboardEvent,
+} from "react";
 import { toast } from "sonner";
 import {
   Download,
+  ExternalLink,
   FileText,
   FileType,
   FileVideo,
@@ -14,9 +23,11 @@ import {
   Pencil,
   Plus,
   Presentation,
+  Redo2,
   Search,
   StickyNote,
   Trash2,
+  Undo2,
   Upload,
 } from "lucide-react";
 
@@ -91,6 +102,10 @@ const typeIcon: Record<MaterialType, React.ComponentType<{ className?: string }>
 
 const noteAutosaveDelayMs = 800;
 const untitledNoteTitle = "Sem título";
+// Typing without a pause longer than this is undone in one step, like Word does.
+const noteUndoGroupMs = 1000;
+const noteUndoLimit = 200;
+const noteLinkPattern = /\b(?:https?:\/\/|www\.)[^\s<>"']+/gi;
 
 type FolderForm = {
   name: string;
@@ -1003,6 +1018,11 @@ function NoteEditorDialog({
   const dirtyRef = useRef(false);
   const savingRef = useRef(false);
   const timerRef = useRef<number | undefined>(undefined);
+  const contentRef = useRef<HTMLTextAreaElement>(null);
+  const [undoStack, setUndoStack] = useState<string[]>([]);
+  const [redoStack, setRedoStack] = useState<string[]>([]);
+  const lastEditAtRef = useRef(0);
+  const noteLinks = useMemo(() => extractNoteLinks(content), [content]);
   draftRef.current = { title, content, folderId };
 
   // Saves the latest draft. Edits made while a save is running are picked up
@@ -1072,6 +1092,56 @@ function NoteEditorDialog({
     timerRef.current = window.setTimeout(() => void saveNow(), noteAutosaveDelayMs);
   }
 
+  function handleContentChange(nextContent: string) {
+    const now = Date.now();
+    if (now - lastEditAtRef.current > noteUndoGroupMs) {
+      setUndoStack((stack) => [...stack, content].slice(-noteUndoLimit));
+    }
+    lastEditAtRef.current = now;
+    setRedoStack([]);
+    setContent(nextContent);
+    scheduleSave();
+  }
+
+  // The content history is kept here instead of relying on the browser's native
+  // undo, which is unreliable on React-controlled fields.
+  function restoreContent(nextContent: string) {
+    const caret = getFirstDifferenceIndex(content, nextContent);
+    lastEditAtRef.current = 0;
+    setContent(nextContent);
+    scheduleSave();
+    requestAnimationFrame(() => contentRef.current?.setSelectionRange(caret, caret));
+  }
+
+  function undoContent() {
+    const previous = undoStack.at(-1);
+    if (previous === undefined) return;
+    setUndoStack((stack) => stack.slice(0, -1));
+    setRedoStack((stack) => [...stack, content]);
+    restoreContent(previous);
+  }
+
+  function redoContent() {
+    const next = redoStack.at(-1);
+    if (next === undefined) return;
+    setRedoStack((stack) => stack.slice(0, -1));
+    setUndoStack((stack) => [...stack, content]);
+    restoreContent(next);
+  }
+
+  function handleContentKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (!event.ctrlKey && !event.metaKey) return;
+    const key = event.key.toLowerCase();
+
+    if (key === "z" && !event.shiftKey) {
+      event.preventDefault();
+      undoContent();
+    } else if (key === "y" || (key === "z" && event.shiftKey)) {
+      event.preventDefault();
+      redoContent();
+    }
+  }
+
   function handleOpenChange(nextOpen: boolean) {
     if (!nextOpen) void saveNow();
     onOpenChange(nextOpen);
@@ -1131,16 +1201,34 @@ function NoteEditorDialog({
             </div>
           </div>
           <Textarea
+            ref={contentRef}
             aria-label="Conteúdo da anotação"
             autoFocus={!!note}
             value={content}
-            onChange={(event) => {
-              setContent(event.target.value);
-              scheduleSave();
-            }}
+            onChange={(event) => handleContentChange(event.target.value)}
+            onKeyDown={handleContentKeyDown}
             placeholder="Escreva sua anotação..."
             className="min-h-72 resize-y"
           />
+          {noteLinks.length > 0 && (
+            <div className="grid gap-1.5">
+              <p className="text-xs font-medium text-muted-foreground">Links na anotação</p>
+              <div className="flex flex-wrap gap-2">
+                {noteLinks.map((link) => (
+                  <a
+                    key={link}
+                    href={link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-xs text-primary hover:bg-muted"
+                  >
+                    <ExternalLink className="h-3 w-3 shrink-0" />
+                    <span className="truncate">{link}</span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="flex items-center justify-between gap-3">
             <p
               className={`flex items-center gap-1.5 text-xs ${
@@ -1154,6 +1242,26 @@ function NoteEditorDialog({
               {statusLabel[status]}
             </p>
             <div className="flex gap-2">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={undoContent}
+                disabled={undoStack.length === 0}
+                title="Desfazer (Ctrl+Z)"
+                aria-label="Desfazer"
+              >
+                <Undo2 className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={redoContent}
+                disabled={redoStack.length === 0}
+                title="Refazer (Ctrl+Y)"
+                aria-label="Refazer"
+              >
+                <Redo2 className="h-4 w-4" />
+              </Button>
               {status === "error" && (
                 <Button variant="outline" onClick={() => void saveNow()}>
                   Tentar novamente
@@ -1205,6 +1313,27 @@ function matchesSearch(material: Material, query: string, folders: MaterialFolde
     material.external_url ?? "",
     ...(material.tags ?? []),
   ].some((value) => value.toLowerCase().includes(normalizedQuery));
+}
+
+// Only http(s) links are listed; "www." links get https:// so they open as web pages.
+function extractNoteLinks(text: string) {
+  const links = new Set<string>();
+
+  for (const match of text.matchAll(noteLinkPattern)) {
+    const raw = match[0].replace(/[.,;:!?)\]}]+$/, "");
+    const link = raw.toLowerCase().startsWith("www.") ? `https://${raw}` : raw;
+    if (isValidExternalUrl(link)) links.add(link);
+  }
+
+  return Array.from(links);
+}
+
+function getFirstDifferenceIndex(previous: string, next: string) {
+  let index = 0;
+  while (index < previous.length && index < next.length && previous[index] === next[index]) {
+    index += 1;
+  }
+  return index;
 }
 
 function formatNoteDate(value: string) {
