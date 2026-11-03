@@ -1,24 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
-import {
-  CartesianGrid,
-  Cell,
-  Legend,
-  Line,
-  LineChart,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip as RTooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 
 import { PageHeader } from "@/components/layout/PageHeader";
+import { RevenueChart } from "@/components/charts/RevenueChart";
+import { StatusBreakdown } from "@/components/charts/StatusBreakdown";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuth } from "@/lib/auth";
-import { formatBRL } from "@/lib/format";
 import { getReportsData, type ReportsData } from "@/lib/reports";
 
 export const Route = createFileRoute("/reports")({
@@ -94,34 +82,10 @@ function ReportsContent({ data }: { data: ReportsData }) {
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle className="text-base">Evolucao da receita</CardTitle>
+            <p className="text-xs text-muted-foreground">Pagamentos recebidos nos ultimos 6 meses</p>
           </CardHeader>
           <CardContent>
-            <div className="h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={data.revenue}>
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke="oklch(0.92 0.008 255)"
-                    vertical={false}
-                  />
-                  <XAxis dataKey="month" tickLine={false} axisLine={false} fontSize={12} />
-                  <YAxis
-                    tickLine={false}
-                    axisLine={false}
-                    fontSize={12}
-                    tickFormatter={(value) => `R$${Math.round(Number(value) / 1000)}k`}
-                  />
-                  <RTooltip formatter={(value: number) => formatBRL(value)} />
-                  <Line
-                    type="monotone"
-                    dataKey="receita"
-                    stroke="oklch(0.55 0.18 250)"
-                    strokeWidth={2.5}
-                    dot={{ r: 4 }}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
+            <RevenueChart data={data.revenue} summary="full" heightClassName="h-64" />
           </CardContent>
         </Card>
 
@@ -130,24 +94,7 @@ function ReportsContent({ data }: { data: ReportsData }) {
             <CardTitle className="text-base">Status das aulas</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={data.lessonStatusDistribution}
-                    dataKey="value"
-                    innerRadius={50}
-                    outerRadius={80}
-                    paddingAngle={2}
-                  >
-                    {data.lessonStatusDistribution.map((status) => (
-                      <Cell key={status.name} fill={status.color} />
-                    ))}
-                  </Pie>
-                  <Legend iconSize={8} wrapperStyle={{ fontSize: 12 }} />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
+            <StatusBreakdown items={data.lessonStatusDistribution} />
           </CardContent>
         </Card>
       </div>

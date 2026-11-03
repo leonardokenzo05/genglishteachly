@@ -12,19 +12,10 @@ import {
   TrendingUp,
   WalletCards,
 } from "lucide-react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip as RTooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/layout/PageHeader";
+import { MonthlyRevenueChart } from "@/components/charts/MonthlyRevenueChart";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -310,40 +301,10 @@ function Financial() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Receita mensal</CardTitle>
+          <p className="text-xs text-muted-foreground">Recebido nos ultimos 6 meses vs previsto</p>
         </CardHeader>
         <CardContent>
-          <div className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data.revenue}>
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  stroke="oklch(0.92 0.008 255)"
-                  vertical={false}
-                />
-                <XAxis dataKey="month" tickLine={false} axisLine={false} fontSize={12} />
-                <YAxis
-                  tickLine={false}
-                  axisLine={false}
-                  fontSize={12}
-                  tickFormatter={(value) => `R$${Math.round(Number(value) / 1000)}k`}
-                />
-                <RTooltip formatter={(value: number) => formatBRL(value)} />
-                <Legend />
-                <Bar
-                  dataKey="receita"
-                  name="Receita"
-                  fill="oklch(0.55 0.18 250)"
-                  radius={[6, 6, 0, 0]}
-                />
-                <Bar
-                  dataKey="previsto"
-                  name="Previsto"
-                  fill="oklch(0.85 0.05 250)"
-                  radius={[6, 6, 0, 0]}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          <MonthlyRevenueChart data={data.revenue} />
         </CardContent>
       </Card>
 

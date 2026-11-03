@@ -48,11 +48,11 @@ export type ReportsData = {
 };
 
 const lessonStatusReportConfig: Record<LessonStatus, { name: string; color: string }> = {
-  completed: { name: "Concluidas", color: "oklch(0.65 0.15 160)" },
-  scheduled: { name: "Agendadas", color: "oklch(0.55 0.18 250)" },
-  absence: { name: "Faltas", color: "oklch(0.6 0.22 27)" },
-  canceled: { name: "Canceladas", color: "oklch(0.7 0.02 260)" },
-  makeup: { name: "Reposicoes", color: "oklch(0.75 0.15 60)" },
+  completed: { name: "Concluidas", color: "var(--status-completed)" },
+  scheduled: { name: "Agendadas", color: "var(--status-scheduled)" },
+  absence: { name: "Faltas", color: "var(--status-absence)" },
+  canceled: { name: "Canceladas", color: "var(--status-canceled)" },
+  makeup: { name: "Reposicoes", color: "var(--status-makeup)" },
 };
 
 const lessonStatusOrder: LessonStatus[] = [

@@ -13,17 +13,9 @@ import {
   TrendingUp,
   Users,
 } from "lucide-react";
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip as RTooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 
 import { PageHeader } from "@/components/layout/PageHeader";
+import { RevenueChart } from "@/components/charts/RevenueChart";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -204,38 +196,7 @@ function DashboardContent({ data }: { data: DashboardData }) {
             <CardTitle className="text-base">Receita - ultimos 6 meses</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={data.revenueData}>
-                  <defs>
-                    <linearGradient id="rev" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="oklch(0.55 0.18 250)" stopOpacity={0.35} />
-                      <stop offset="100%" stopColor="oklch(0.55 0.18 250)" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke="oklch(0.92 0.008 255)"
-                    vertical={false}
-                  />
-                  <XAxis dataKey="month" tickLine={false} axisLine={false} fontSize={12} />
-                  <YAxis
-                    tickLine={false}
-                    axisLine={false}
-                    fontSize={12}
-                    tickFormatter={(value) => `R$${Math.round(Number(value) / 1000)}k`}
-                  />
-                  <RTooltip formatter={(value: number) => formatBRL(value)} />
-                  <Area
-                    type="monotone"
-                    dataKey="receita"
-                    stroke="oklch(0.55 0.18 250)"
-                    strokeWidth={2}
-                    fill="url(#rev)"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
+            <RevenueChart data={data.revenueData} summary="compact" heightClassName="h-60" />
           </CardContent>
         </Card>
 
