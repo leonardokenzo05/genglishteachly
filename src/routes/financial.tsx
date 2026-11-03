@@ -91,6 +91,7 @@ import {
   type PaymentInput,
   type PaymentMethod,
 } from "@/lib/students";
+import { formatBillingPeriodLabel } from "@/lib/receipts";
 
 const EMPTY_INVOICES: FinancialInvoice[] = [];
 const EMPTY_STUDENTS: FinancialStudent[] = [];
@@ -104,6 +105,9 @@ function Financial() {
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<FinancialFilter>("open");
   const [studentFilter, setStudentFilter] = useState("");
+  // "all", "until_current_month" or a "YYYY-MM" month. The default hides future
+  // recurring invoices, which otherwise flood the table.
+  const [dueFilter, setDueFilter] = useState("until_current_month");
   const [paymentInvoiceId, setPaymentInvoiceId] = useState<string | null>(null);
   const [invoiceOpen, setInvoiceOpen] = useState(false);
   const [selectedStudentId, setSelectedStudentId] = useState("");
@@ -165,15 +169,27 @@ function Financial() {
   const invoices = financialQuery.data?.invoices ?? EMPTY_INVOICES;
   const students = financialQuery.data?.students ?? EMPTY_STUDENTS;
   const selectedStudent = students.find((student) => student.id === selectedStudentId) ?? null;
+  const dueMonthOptions = useMemo(
+    () => Array.from(new Set(invoices.map((invoice) => invoice.due_date.slice(0, 7)))).sort(),
+    [invoices],
+  );
   const filteredInvoices = useMemo(() => {
     const normalizedStudentFilter = normalizeSearch(studentFilter);
+    const currentMonth = getTodayInputDate().slice(0, 7);
 
-    return filterFinancialInvoices(invoices, filter).filter(
-      (invoice) =>
-        normalizedStudentFilter.length === 0 ||
-        normalizeSearch(invoice.students?.name ?? "").includes(normalizedStudentFilter),
-    );
-  }, [filter, invoices, studentFilter]);
+    return filterFinancialInvoices(invoices, filter).filter((invoice) => {
+      const dueMonth = invoice.due_date.slice(0, 7);
+      const matchesDue =
+        dueFilter === "all" ||
+        (dueFilter === "until_current_month" ? dueMonth <= currentMonth : dueMonth === dueFilter);
+
+      return (
+        matchesDue &&
+        (normalizedStudentFilter.length === 0 ||
+          normalizeSearch(invoice.students?.name ?? "").includes(normalizedStudentFilter))
+      );
+    });
+  }, [dueFilter, filter, invoices, studentFilter]);
 
   function handleCreatePayment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -349,6 +365,20 @@ function Financial() {
                 className="pl-9"
               />
             </div>
+            <Select value={dueFilter} onValueChange={setDueFilter}>
+              <SelectTrigger className="sm:w-52" aria-label="Filtrar por vencimento">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="until_current_month">Vencimento ate este mes</SelectItem>
+                <SelectItem value="all">Todos os vencimentos</SelectItem>
+                {dueMonthOptions.map((month) => (
+                  <SelectItem key={month} value={month} className="capitalize">
+                    {formatBillingPeriodLabel(month)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <div className="flex rounded-md border border-border p-1">
               {filterOptions.map((option) => (
                 <Button
