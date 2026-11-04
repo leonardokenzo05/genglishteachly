@@ -12,6 +12,7 @@ import {
 import { toast } from "sonner";
 import {
   Download,
+  ChevronDown,
   ExternalLink,
   FileText,
   FileType,
@@ -1023,6 +1024,8 @@ function NoteEditorDialog({
   const [redoStack, setRedoStack] = useState<string[]>([]);
   const lastEditAtRef = useRef(0);
   const noteLinks = useMemo(() => extractNoteLinks(content), [content]);
+  const [showAllLinks, setShowAllLinks] = useState(false);
+  const visibleLinks = showAllLinks ? noteLinks : noteLinks.slice(0, NOTE_LINKS_PREVIEW);
   draftRef.current = { title, content, folderId };
 
   // Saves the latest draft. Edits made while a save is running are picked up
@@ -1212,20 +1215,37 @@ function NoteEditorDialog({
           />
           {noteLinks.length > 0 && (
             <div className="grid gap-1.5">
-              <p className="text-xs font-medium text-muted-foreground">Links na anotação</p>
-              <div className="flex flex-wrap gap-2">
-                {noteLinks.map((link) => (
+              <p className="text-xs font-medium text-muted-foreground">
+                Links na anotação ({noteLinks.length})
+              </p>
+              <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+                {visibleLinks.map((link) => (
                   <a
                     key={link}
                     href={link}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-xs text-primary hover:bg-muted"
+                    title={link}
+                    className="inline-flex max-w-[16rem] items-center gap-1.5 rounded-md border px-2 py-1 text-xs text-primary hover:bg-muted"
                   >
                     <ExternalLink className="h-3 w-3 shrink-0" />
-                    <span className="truncate">{link}</span>
+                    <span className="truncate">{formatNoteLinkLabel(link)}</span>
                   </a>
                 ))}
+                {noteLinks.length > NOTE_LINKS_PREVIEW && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllLinks((value) => !value)}
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    {showAllLinks
+                      ? "Mostrar menos"
+                      : `+${noteLinks.length - NOTE_LINKS_PREVIEW} links`}
+                    <ChevronDown
+                      className={`h-3 w-3 transition-transform ${showAllLinks ? "rotate-180" : ""}`}
+                    />
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -1316,6 +1336,29 @@ function matchesSearch(material: Material, query: string, folders: MaterialFolde
 }
 
 // Only http(s) links are listed; "www." links get https:// so they open as web pages.
+const NOTE_LINKS_PREVIEW = 4;
+
+// Short chip label: domain plus the last path segment (e.g. a file name),
+// so long URLs don't take over the editor. The full URL stays in the tooltip.
+function formatNoteLinkLabel(link: string) {
+  try {
+    const url = new URL(link);
+    const host = url.hostname.replace(/^www\./, "");
+    const segments = url.pathname.split("/").filter(Boolean);
+    const last = segments.at(-1);
+    if (!last) return host;
+    let name = last;
+    try {
+      name = decodeURIComponent(last.replace(/\+/g, " "));
+    } catch {
+      // keep the raw segment
+    }
+    return `${host} · ${name}`;
+  } catch {
+    return link;
+  }
+}
+
 function extractNoteLinks(text: string) {
   const links = new Set<string>();
 
