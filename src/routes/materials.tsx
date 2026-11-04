@@ -13,6 +13,9 @@ import { toast } from "sonner";
 import {
   Download,
   ChevronDown,
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   ExternalLink,
   FileText,
   FileType,
@@ -132,6 +135,27 @@ type MaterialForm = {
 
 const emptyFolders: MaterialFolder[] = [];
 const emptyMaterials: Material[] = [];
+const collapsedFoldersStorageKey = "genglish-materials-collapsed-folders";
+
+function readCollapsedFolders() {
+  try {
+    const raw = localStorage.getItem(collapsedFoldersStorageKey);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return new Set<string>(
+      Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [],
+    );
+  } catch {
+    return new Set<string>();
+  }
+}
+
+function writeCollapsedFolders(ids: Set<string>) {
+  try {
+    localStorage.setItem(collapsedFoldersStorageKey, JSON.stringify([...ids]));
+  } catch {
+    // Preferencia apenas visual; ignorar se o armazenamento estiver indisponivel.
+  }
+}
 
 function Materials() {
   const queryClient = useQueryClient();
@@ -149,6 +173,37 @@ function Materials() {
   const [materialForm, setMaterialForm] = useState<MaterialForm>(() => buildMaterialForm());
   const [noteEditor, setNoteEditor] = useState<NoteEditorState | null>(null);
   const [noteEditorOpen, setNoteEditorOpen] = useState(false);
+  const [collapsedFolderIds, setCollapsedFolderIds] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    setCollapsedFolderIds(readCollapsedFolders());
+  }, []);
+
+  function updateCollapsedFolders(update: (current: Set<string>) => Set<string>) {
+    setCollapsedFolderIds((current) => {
+      const next = update(current);
+      writeCollapsedFolders(next);
+      return next;
+    });
+  }
+
+  function toggleFolderCollapsed(folderId: string) {
+    updateCollapsedFolders((current) => {
+      const next = new Set(current);
+      if (next.has(folderId)) next.delete(folderId);
+      else next.add(folderId);
+      return next;
+    });
+  }
+
+  function expandFolder(folderId: string) {
+    updateCollapsedFolders((current) => {
+      if (!current.has(folderId)) return current;
+      const next = new Set(current);
+      next.delete(folderId);
+      return next;
+    });
+  }
 
   const foldersQuery = useQuery({
     queryKey: ["material-folders"],
@@ -174,6 +229,12 @@ function Materials() {
   );
   const selectedFolder = folders.find((folder) => folder.id === selectedFolderId);
   const rootFolders = folders.filter((folder) => folder.parent_id === null);
+  const parentFolderIds = new Set(
+    folders.map((folder) => folder.parent_id).filter((id): id is string => !!id),
+  );
+  const hasCollapsibleFolders = parentFolderIds.size > 0;
+  const allCollapsed =
+    hasCollapsibleFolders && [...parentFolderIds].every((id) => collapsedFolderIds.has(id));
   const isLoading = foldersQuery.isLoading || materialsQuery.isLoading;
   const isError = foldersQuery.isError || materialsQuery.isError;
   const materialCountLabel =
@@ -181,8 +242,9 @@ function Materials() {
 
   const folderMutation = useMutation({
     mutationFn: createMaterialFolder,
-    onSuccess: async (folderId) => {
+    onSuccess: async (folderId, variables) => {
       await queryClient.invalidateQueries({ queryKey: ["material-folders"] });
+      if (variables.parent_id) expandFolder(variables.parent_id);
       setSelectedFolderId(folderId);
       setFolderDialogOpen(false);
       toast.success("Pasta criada.");
@@ -342,18 +404,44 @@ function Materials() {
               <p className="text-sm font-semibold">Pastas</p>
               <p className="text-xs text-muted-foreground">{folders.length} organizacoes</p>
             </div>
-            <Button variant="outline" size="icon" onClick={() => openFolderDialog()}>
-              <FolderPlus className="h-4 w-4" />
-            </Button>
+            <div className="flex items-center gap-1">
+              {hasCollapsibleFolders && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() =>
+                    updateCollapsedFolders(() =>
+                      allCollapsed ? new Set<string>() : new Set(parentFolderIds),
+                    )
+                  }
+                  aria-label={
+                    allCollapsed ? "Expandir todas as pastas" : "Recolher todas as pastas"
+                  }
+                  title={allCollapsed ? "Expandir todas" : "Recolher todas"}
+                >
+                  {allCollapsed ? (
+                    <ChevronsUpDown className="h-4 w-4" />
+                  ) : (
+                    <ChevronsDownUp className="h-4 w-4" />
+                  )}
+                </Button>
+              )}
+              <Button variant="outline" size="icon" onClick={() => openFolderDialog()}>
+                <FolderPlus className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
 
           <div className="space-y-1 p-2">
-            <FolderButton
-              active={selectedFolderId === allFoldersValue}
-              label="Todos os materiais"
-              count={materials.length}
-              onClick={() => setSelectedFolderId(allFoldersValue)}
-            />
+            <div className="flex items-center gap-1">
+              {hasCollapsibleFolders && <span className="h-7 w-7 shrink-0" aria-hidden />}
+              <FolderButton
+                active={selectedFolderId === allFoldersValue}
+                label="Todos os materiais"
+                count={materials.length}
+                onClick={() => setSelectedFolderId(allFoldersValue)}
+              />
+            </div>
             {rootFolders.map((folder) => (
               <FolderTree
                 key={folder.id}
@@ -362,6 +450,9 @@ function Materials() {
                 materials={materials}
                 selectedFolderId={selectedFolderId}
                 onSelect={setSelectedFolderId}
+                collapsedFolderIds={collapsedFolderIds}
+                onToggleCollapsed={toggleFolderCollapsed}
+                showToggleSlot={hasCollapsibleFolders}
                 onCreateSubfolder={openFolderDialog}
                 onRename={openRenameFolder}
                 onDelete={(folderId) => deleteFolderMutation.mutate(folderId)}
@@ -539,6 +630,9 @@ function FolderTree({
   materials,
   selectedFolderId,
   onSelect,
+  collapsedFolderIds,
+  onToggleCollapsed,
+  showToggleSlot,
   onCreateSubfolder,
   onRename,
   onDelete,
@@ -549,6 +643,9 @@ function FolderTree({
   materials: Material[];
   selectedFolderId: string;
   onSelect: (folderId: string) => void;
+  collapsedFolderIds: Set<string>;
+  onToggleCollapsed: (folderId: string) => void;
+  showToggleSlot: boolean;
   onCreateSubfolder: (parentId?: string) => void;
   onRename: (folder: MaterialFolder) => void;
   onDelete: (folderId: string) => void;
@@ -556,12 +653,33 @@ function FolderTree({
 }) {
   const children = folders.filter((item) => item.parent_id === folder.id);
   const count = countMaterialsInFolderTree(materials, folders, folder.id);
+  const collapsed = children.length > 0 && collapsedFolderIds.has(folder.id);
+  const hidesSelected =
+    collapsed && getDescendantFolderIds(folders, folder.id).includes(selectedFolderId);
 
   return (
     <div>
       <div className="group flex items-center gap-1">
+        {children.length > 0 ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7 shrink-0 text-muted-foreground"
+            onClick={() => onToggleCollapsed(folder.id)}
+            aria-expanded={!collapsed}
+            aria-label={`${collapsed ? "Expandir" : "Recolher"} ${folder.name}`}
+            title={collapsed ? "Expandir subpastas" : "Recolher subpastas"}
+          >
+            <ChevronRight
+              className={`h-4 w-4 transition-transform ${collapsed ? "" : "rotate-90"}`}
+            />
+          </Button>
+        ) : (
+          showToggleSlot && <span className="h-7 w-7 shrink-0" aria-hidden />
+        )}
         <FolderButton
           active={selectedFolderId === folder.id}
+          highlighted={hidesSelected}
           label={folder.name}
           count={count}
           onClick={() => onSelect(folder.id)}
@@ -618,8 +736,8 @@ function FolderTree({
           </AlertDialogContent>
         </AlertDialog>
       </div>
-      {children.length > 0 && (
-        <div className="ml-4 border-l pl-2">
+      {children.length > 0 && !collapsed && (
+        <div className="ml-3.5 border-l pl-1">
           {children.map((child) => (
             <FolderTree
               key={child.id}
@@ -628,6 +746,9 @@ function FolderTree({
               materials={materials}
               selectedFolderId={selectedFolderId}
               onSelect={onSelect}
+              collapsedFolderIds={collapsedFolderIds}
+              onToggleCollapsed={onToggleCollapsed}
+              showToggleSlot={showToggleSlot}
               onCreateSubfolder={onCreateSubfolder}
               onRename={onRename}
               onDelete={onDelete}
@@ -642,11 +763,13 @@ function FolderTree({
 
 function FolderButton({
   active,
+  highlighted = false,
   label,
   count,
   onClick,
 }: {
   active: boolean;
+  highlighted?: boolean;
   label: string;
   count: number;
   onClick: () => void;
@@ -655,7 +778,11 @@ function FolderButton({
     <button
       onClick={onClick}
       className={`flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition ${
-        active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent"
+        active
+          ? "bg-primary text-primary-foreground"
+          : highlighted
+            ? "bg-primary/10 text-foreground hover:bg-accent"
+            : "text-muted-foreground hover:bg-accent"
       }`}
     >
       <Folder className="h-4 w-4 shrink-0" />
