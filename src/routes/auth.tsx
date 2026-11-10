@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
 import {
   AlertCircle,
+  ArrowLeft,
   BarChart3,
   BookOpen,
   CalendarDays,
@@ -12,6 +13,8 @@ import {
   Lock,
   LogIn,
   Mail,
+  MailCheck,
+  Send,
   Sparkles,
   User,
   UserPlus,
@@ -38,13 +41,15 @@ export const Route = createFileRoute("/auth")({
 
 function AuthPage() {
   const navigate = useNavigate();
-  const { user, loading, signIn, signUp } = useAuth();
+  const { user, loading, signIn, signUp, requestPasswordReset } = useAuth();
   const [mode, setMode] = useState<"sign-in" | "sign-up">("sign-in");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [forgotPassword, setForgotPassword] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
 
   useEffect(() => {
     if (!loading && user) {
@@ -76,6 +81,38 @@ function AuthPage() {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  async function handleResetRequest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (!isSupabaseConfigured) {
+      toast.error("Configure o Supabase antes de continuar.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await requestPasswordReset(email.trim());
+      setResetSent(true);
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Nao foi possivel enviar o email de recuperacao.";
+      toast.error(message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function openForgotPassword() {
+    setResetSent(false);
+    setForgotPassword(true);
+  }
+
+  function closeForgotPassword() {
+    setResetSent(false);
+    setForgotPassword(false);
+    setMode("sign-in");
   }
 
   const isSignIn = mode === "sign-in";
@@ -195,12 +232,18 @@ function AuthPage() {
 
           <div className="space-y-2">
             <h2 className="text-3xl font-semibold tracking-tight">
-              {isSignIn ? "Bem-vindo de volta" : "Crie sua conta"}
+              {forgotPassword
+                ? "Recuperar senha"
+                : isSignIn
+                  ? "Bem-vindo de volta"
+                  : "Crie sua conta"}
             </h2>
             <p className="text-sm text-muted-foreground">
-              {isSignIn
-                ? "Entre com seu email e senha para continuar."
-                : "Leva menos de um minuto para começar."}
+              {forgotPassword
+                ? "Informe o email da sua conta e enviaremos um link para criar uma nova senha."
+                : isSignIn
+                  ? "Entre com seu email e senha para continuar."
+                  : "Leva menos de um minuto para começar."}
             </p>
           </div>
 
@@ -215,97 +258,170 @@ function AuthPage() {
             </Alert>
           )}
 
-          <Tabs value={mode} onValueChange={(value) => setMode(value as typeof mode)}>
-            <TabsList className="grid h-11 w-full grid-cols-2">
-              <TabsTrigger value="sign-in">Entrar</TabsTrigger>
-              <TabsTrigger value="sign-up">Criar conta</TabsTrigger>
-            </TabsList>
-
-            <form onSubmit={handleSubmit} className="mt-6 space-y-5">
-              <TabsContent value="sign-up" className="m-0">
+          {forgotPassword ? (
+            resetSent ? (
+              <div className="space-y-6">
+                <Alert>
+                  <MailCheck className="h-4 w-4" />
+                  <AlertTitle>Verifique seu email</AlertTitle>
+                  <AlertDescription>
+                    Se existir uma conta com {email.trim()}, você vai receber um link para criar uma
+                    nova senha. Confira também a caixa de spam.
+                  </AlertDescription>
+                </Alert>
+                <Button variant="outline" className="h-11 w-full" onClick={closeForgotPassword}>
+                  <ArrowLeft className="h-4 w-4" />
+                  Voltar para o login
+                </Button>
+              </div>
+            ) : (
+              <form onSubmit={handleResetRequest} className="space-y-5">
                 <div className="space-y-2">
-                  <Label htmlFor="name">Nome</Label>
+                  <Label htmlFor="reset-email">Email</Label>
                   <IconInput
-                    icon={User}
-                    id="name"
-                    autoComplete="name"
-                    placeholder="Seu nome completo"
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                    required={mode === "sign-up"}
-                  />
-                </div>
-              </TabsContent>
-
-              <TabsContent value="sign-in" className="m-0" />
-
-              <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
-                <IconInput
-                  icon={Mail}
-                  id="email"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="voce@exemplo.com"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="password">Senha</Label>
-                <div className="relative">
-                  <IconInput
-                    icon={Lock}
-                    id="password"
-                    type={showPassword ? "text" : "password"}
-                    autoComplete={isSignIn ? "current-password" : "new-password"}
-                    placeholder={isSignIn ? "Sua senha" : "Mínimo de 6 caracteres"}
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    minLength={6}
+                    icon={Mail}
+                    id="reset-email"
+                    type="email"
+                    autoComplete="email"
+                    placeholder="voce@exemplo.com"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
                     required
-                    className="pr-10"
+                    autoFocus
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((value) => !value)}
-                    className="absolute inset-y-0 right-0 grid w-10 place-items-center text-muted-foreground transition-colors hover:text-foreground"
-                    aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
-                  >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
                 </div>
-              </div>
+                <Button
+                  type="submit"
+                  className="h-11 w-full text-base shadow-md shadow-primary/20"
+                  disabled={submitting || !isSupabaseConfigured}
+                >
+                  {submitting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Send className="h-4 w-4" />
+                  )}
+                  Enviar link de recuperação
+                </Button>
+                <button
+                  type="button"
+                  onClick={closeForgotPassword}
+                  className="mx-auto flex items-center gap-1.5 text-sm font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  Voltar para o login
+                </button>
+              </form>
+            )
+          ) : (
+            <>
+              <Tabs value={mode} onValueChange={(value) => setMode(value as typeof mode)}>
+                <TabsList className="grid h-11 w-full grid-cols-2">
+                  <TabsTrigger value="sign-in">Entrar</TabsTrigger>
+                  <TabsTrigger value="sign-up">Criar conta</TabsTrigger>
+                </TabsList>
 
-              <Button
-                type="submit"
-                className="h-11 w-full text-base shadow-md shadow-primary/20"
-                disabled={submitting || loading || !isSupabaseConfigured}
-              >
-                {submitting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : isSignIn ? (
-                  <LogIn className="h-4 w-4" />
-                ) : (
-                  <UserPlus className="h-4 w-4" />
-                )}
-                {isSignIn ? "Entrar" : "Criar conta"}
-              </Button>
-            </form>
-          </Tabs>
+                <form onSubmit={handleSubmit} className="mt-6 space-y-5">
+                  <TabsContent value="sign-up" className="m-0">
+                    <div className="space-y-2">
+                      <Label htmlFor="name">Nome</Label>
+                      <IconInput
+                        icon={User}
+                        id="name"
+                        autoComplete="name"
+                        placeholder="Seu nome completo"
+                        value={name}
+                        onChange={(event) => setName(event.target.value)}
+                        required={mode === "sign-up"}
+                      />
+                    </div>
+                  </TabsContent>
 
-          <p className="text-center text-sm text-muted-foreground">
-            {isSignIn ? "Ainda não tem conta? " : "Já tem uma conta? "}
-            <button
-              type="button"
-              onClick={() => setMode(isSignIn ? "sign-up" : "sign-in")}
-              className="font-medium text-primary underline-offset-4 hover:underline"
-            >
-              {isSignIn ? "Criar conta" : "Entrar"}
-            </button>
-          </p>
+                  <TabsContent value="sign-in" className="m-0" />
+
+                  <div className="space-y-2">
+                    <Label htmlFor="email">Email</Label>
+                    <IconInput
+                      icon={Mail}
+                      id="email"
+                      type="email"
+                      autoComplete="email"
+                      placeholder="voce@exemplo.com"
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="password">Senha</Label>
+                      {isSignIn && (
+                        <button
+                          type="button"
+                          onClick={openForgotPassword}
+                          className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+                        >
+                          Esqueci minha senha
+                        </button>
+                      )}
+                    </div>
+                    <div className="relative">
+                      <IconInput
+                        icon={Lock}
+                        id="password"
+                        type={showPassword ? "text" : "password"}
+                        autoComplete={isSignIn ? "current-password" : "new-password"}
+                        placeholder={isSignIn ? "Sua senha" : "Mínimo de 6 caracteres"}
+                        value={password}
+                        onChange={(event) => setPassword(event.target.value)}
+                        minLength={6}
+                        required
+                        className="pr-10"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((value) => !value)}
+                        className="absolute inset-y-0 right-0 grid w-10 place-items-center text-muted-foreground transition-colors hover:text-foreground"
+                        aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
+                      >
+                        {showPassword ? (
+                          <EyeOff className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  <Button
+                    type="submit"
+                    className="h-11 w-full text-base shadow-md shadow-primary/20"
+                    disabled={submitting || loading || !isSupabaseConfigured}
+                  >
+                    {submitting ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : isSignIn ? (
+                      <LogIn className="h-4 w-4" />
+                    ) : (
+                      <UserPlus className="h-4 w-4" />
+                    )}
+                    {isSignIn ? "Entrar" : "Criar conta"}
+                  </Button>
+                </form>
+              </Tabs>
+
+              <p className="text-center text-sm text-muted-foreground">
+                {isSignIn ? "Ainda não tem conta? " : "Já tem uma conta? "}
+                <button
+                  type="button"
+                  onClick={() => setMode(isSignIn ? "sign-up" : "sign-in")}
+                  className="font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  {isSignIn ? "Criar conta" : "Entrar"}
+                </button>
+              </p>
+            </>
+          )}
         </div>
       </main>
     </div>

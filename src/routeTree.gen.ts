@@ -16,6 +16,7 @@ import { Route as FinancialRouteImport } from './routes/financial'
 import { Route as MaterialsRouteImport } from './routes/materials'
 import { Route as ReceiptsRouteImport } from './routes/receipts'
 import { Route as ReportsRouteImport } from './routes/reports'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as ScheduleRouteImport } from './routes/schedule'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as StudentsIndexRouteImport } from './routes/students.index'
@@ -56,6 +57,11 @@ const ReportsRoute = ReportsRouteImport.update({
   path: '/reports',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ScheduleRoute = ScheduleRouteImport.update({
   id: '/schedule',
   path: '/schedule',
@@ -85,6 +91,7 @@ export interface FileRoutesByFullPath {
   '/materials': typeof MaterialsRoute
   '/receipts': typeof ReceiptsRoute
   '/reports': typeof ReportsRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/schedule': typeof ScheduleRoute
   '/settings': typeof SettingsRoute
   '/students/$id': typeof StudentsIdRoute
@@ -98,6 +105,7 @@ export interface FileRoutesByTo {
   '/materials': typeof MaterialsRoute
   '/receipts': typeof ReceiptsRoute
   '/reports': typeof ReportsRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/schedule': typeof ScheduleRoute
   '/settings': typeof SettingsRoute
   '/students/$id': typeof StudentsIdRoute
@@ -112,6 +120,7 @@ export interface FileRoutesById {
   '/materials': typeof MaterialsRoute
   '/receipts': typeof ReceiptsRoute
   '/reports': typeof ReportsRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/schedule': typeof ScheduleRoute
   '/settings': typeof SettingsRoute
   '/students/$id': typeof StudentsIdRoute
@@ -127,6 +136,7 @@ export interface FileRouteTypes {
     | '/materials'
     | '/receipts'
     | '/reports'
+    | '/reset-password'
     | '/schedule'
     | '/settings'
     | '/students/$id'
@@ -140,6 +150,7 @@ export interface FileRouteTypes {
     | '/materials'
     | '/receipts'
     | '/reports'
+    | '/reset-password'
     | '/schedule'
     | '/settings'
     | '/students/$id'
@@ -153,6 +164,7 @@ export interface FileRouteTypes {
     | '/materials'
     | '/receipts'
     | '/reports'
+    | '/reset-password'
     | '/schedule'
     | '/settings'
     | '/students/$id'
@@ -167,6 +179,7 @@ export interface RootRouteChildren {
   MaterialsRoute: typeof MaterialsRoute
   ReceiptsRoute: typeof ReceiptsRoute
   ReportsRoute: typeof ReportsRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
   ScheduleRoute: typeof ScheduleRoute
   SettingsRoute: typeof SettingsRoute
   StudentsIdRoute: typeof StudentsIdRoute
@@ -224,6 +237,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ReportsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/schedule': {
       id: '/schedule'
       path: '/schedule'
@@ -263,6 +283,7 @@ const rootRouteChildren: RootRouteChildren = {
   MaterialsRoute: MaterialsRoute,
   ReceiptsRoute: ReceiptsRoute,
   ReportsRoute: ReportsRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
   ScheduleRoute: ScheduleRoute,
   SettingsRoute: SettingsRoute,
   StudentsIdRoute: StudentsIdRoute,

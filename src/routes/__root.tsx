@@ -154,7 +154,8 @@ function RootComponent() {
 function RootFrame() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
 
-  if (pathname === "/auth") {
+  // Paginas publicas: login e a troca de senha aberta pelo link do email.
+  if (pathname === "/auth" || pathname === "/reset-password") {
     return <Outlet />;
   }
 

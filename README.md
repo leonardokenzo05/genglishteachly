@@ -38,7 +38,7 @@ Você precisa de Node.js e npm, além de um projeto Supabase configurado para us
 
 3. No SQL Editor do Supabase, aplique [`database/schema.sql`](database/schema.sql). Para usar a biblioteca de arquivos, aplique também [`database/materials_storage_migration.sql`](database/materials_storage_migration.sql). Em um banco criado antes do módulo de contratos, aplique [`database/contracts_migration.sql`](database/contracts_migration.sql). O upload de fotos requer um bucket privado `profile-photos` e políticas de Storage que limitem o acesso aos arquivos do professor autenticado.
 
-4. Em **Authentication > URL Configuration** no Supabase, configure a URL local do site e inclua `http://localhost:5173` e `http://localhost:5173/auth` entre as URLs de redirecionamento permitidas.
+4. Em **Authentication > URL Configuration** no Supabase, configure a URL local do site e inclua `http://localhost:5173`, `http://localhost:5173/auth` e `http://localhost:5173/reset-password` entre as URLs de redirecionamento permitidas (a última é usada pelo link de "Esqueci minha senha"; repita para cada domínio onde o app roda).
 
 5. Inicie o servidor de desenvolvimento:
 
