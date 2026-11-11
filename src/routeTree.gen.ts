@@ -14,6 +14,7 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ContractsRouteImport } from './routes/contracts'
 import { Route as FinancialRouteImport } from './routes/financial'
 import { Route as MaterialsRouteImport } from './routes/materials'
+import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as ReceiptsRouteImport } from './routes/receipts'
 import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
@@ -45,6 +46,11 @@ const FinancialRoute = FinancialRouteImport.update({
 const MaterialsRoute = MaterialsRouteImport.update({
   id: '/materials',
   path: '/materials',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacidadeRoute = PrivacidadeRouteImport.update({
+  id: '/privacidade',
+  path: '/privacidade',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ReceiptsRoute = ReceiptsRouteImport.update({
@@ -89,6 +95,7 @@ export interface FileRoutesByFullPath {
   '/contracts': typeof ContractsRoute
   '/financial': typeof FinancialRoute
   '/materials': typeof MaterialsRoute
+  '/privacidade': typeof PrivacidadeRoute
   '/receipts': typeof ReceiptsRoute
   '/reports': typeof ReportsRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -103,6 +110,7 @@ export interface FileRoutesByTo {
   '/contracts': typeof ContractsRoute
   '/financial': typeof FinancialRoute
   '/materials': typeof MaterialsRoute
+  '/privacidade': typeof PrivacidadeRoute
   '/receipts': typeof ReceiptsRoute
   '/reports': typeof ReportsRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -118,6 +126,7 @@ export interface FileRoutesById {
   '/contracts': typeof ContractsRoute
   '/financial': typeof FinancialRoute
   '/materials': typeof MaterialsRoute
+  '/privacidade': typeof PrivacidadeRoute
   '/receipts': typeof ReceiptsRoute
   '/reports': typeof ReportsRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -134,6 +143,7 @@ export interface FileRouteTypes {
     | '/contracts'
     | '/financial'
     | '/materials'
+    | '/privacidade'
     | '/receipts'
     | '/reports'
     | '/reset-password'
@@ -148,6 +158,7 @@ export interface FileRouteTypes {
     | '/contracts'
     | '/financial'
     | '/materials'
+    | '/privacidade'
     | '/receipts'
     | '/reports'
     | '/reset-password'
@@ -162,6 +173,7 @@ export interface FileRouteTypes {
     | '/contracts'
     | '/financial'
     | '/materials'
+    | '/privacidade'
     | '/receipts'
     | '/reports'
     | '/reset-password'
@@ -177,6 +189,7 @@ export interface RootRouteChildren {
   ContractsRoute: typeof ContractsRoute
   FinancialRoute: typeof FinancialRoute
   MaterialsRoute: typeof MaterialsRoute
+  PrivacidadeRoute: typeof PrivacidadeRoute
   ReceiptsRoute: typeof ReceiptsRoute
   ReportsRoute: typeof ReportsRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
@@ -221,6 +234,13 @@ declare module '@tanstack/react-router' {
       path: '/materials'
       fullPath: '/materials'
       preLoaderRoute: typeof MaterialsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacidade': {
+      id: '/privacidade'
+      path: '/privacidade'
+      fullPath: '/privacidade'
+      preLoaderRoute: typeof PrivacidadeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/receipts': {
@@ -281,6 +301,7 @@ const rootRouteChildren: RootRouteChildren = {
   ContractsRoute: ContractsRoute,
   FinancialRoute: FinancialRoute,
   MaterialsRoute: MaterialsRoute,
+  PrivacidadeRoute: PrivacidadeRoute,
   ReceiptsRoute: ReceiptsRoute,
   ReportsRoute: ReportsRoute,
   ResetPasswordRoute: ResetPasswordRoute,

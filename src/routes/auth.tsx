@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
 import {
   AlertCircle,
@@ -420,6 +420,18 @@ function AuthPage() {
                   {isSignIn ? "Criar conta" : "Entrar"}
                 </button>
               </p>
+              {!isSignIn && (
+                <p className="text-center text-xs text-muted-foreground">
+                  Ao criar a conta, você concorda com a{" "}
+                  <Link
+                    to="/privacidade"
+                    className="font-medium text-primary underline-offset-4 hover:underline"
+                  >
+                    Política de Privacidade
+                  </Link>
+                  .
+                </p>
+              )}
             </>
           )}
         </div>
