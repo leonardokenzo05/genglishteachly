@@ -51,7 +51,16 @@ $storageDir = Join-Path $dir "storage"
 New-Item -ItemType Directory -Force $storageDir | Out-Null
 $listJson = & supabase storage ls ss:/// --experimental --linked
 if ($LASTEXITCODE -ne 0) { Fail "nao consegui listar os buckets do Storage" }
-$buckets = ($listJson | Out-String | ConvertFrom-Json).paths | ForEach-Object { $_.TrimEnd('/') }
+# O CLI as vezes responde em JSON ({"paths":["materials/",...]}) e as vezes em texto,
+# um bucket por linha ("materials/"), dependendo do terminal. Aceita os dois formatos.
+$listText = ($listJson | Out-String).Trim()
+try {
+    $buckets = ($listText | ConvertFrom-Json).paths
+} catch {
+    $buckets = $listText -split "\r?\n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '/$' }
+}
+$buckets = @($buckets | ForEach-Object { $_.TrimEnd('/') } | Where-Object { $_ })
+if ($buckets.Count -eq 0) { Fail "nenhum bucket encontrado no Storage. Saida do CLI: $listText" }
 foreach ($b in $buckets) {
     Write-Host "  bucket: $b"
     # caminho relativo de proposito: o CLI confunde "C:\..." com um esquema de URL
