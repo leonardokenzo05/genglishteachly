@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ContractGeneratorDialog } from "@/components/contracts/ContractGeneratorDialog";
 import { ContractsTable } from "@/components/contracts/ContractsTable";
+import { ChargeWhatsappDialog } from "@/components/financial/ChargeWhatsappDialog";
 import { ScheduleMakeupDialog } from "@/components/makeups/ScheduleMakeupDialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -58,6 +59,8 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { listContracts } from "@/lib/contracts";
+import { getDisplayInvoiceStatus } from "@/lib/financial";
+import { buildWhatsappUrl } from "@/lib/whatsapp";
 import { formatBRL, formatDate, formatTime, initials } from "@/lib/format";
 import {
   createInvoicePayment,
@@ -519,6 +522,15 @@ function StudentProfile() {
                     <div className="flex flex-wrap items-center gap-3 sm:justify-end">
                       <InvoiceBadge status={invoice.status} />
                       <InvoiceAmounts invoice={invoice} />
+                      {getDisplayInvoiceStatus(invoice) === "overdue" &&
+                        getInvoiceBalance(invoice) > 0 && (
+                          <ChargeWhatsappDialog
+                            student={student}
+                            billingPeriod={invoice.billing_period}
+                            dueDate={invoice.due_date}
+                            balance={getInvoiceBalance(invoice)}
+                          />
+                        )}
                       <Dialog
                         open={paymentInvoiceId === invoice.id}
                         onOpenChange={(open) => setPaymentInvoiceId(open ? invoice.id : null)}
@@ -997,7 +1009,11 @@ function StudentEditForm({
             />
           </Field>
           <Field label="CPF do responsavel" htmlFor="guardian_cpf">
-            <Input id="guardian_cpf" name="guardian_cpf" defaultValue={student.guardian_cpf ?? ""} />
+            <Input
+              id="guardian_cpf"
+              name="guardian_cpf"
+              defaultValue={student.guardian_cpf ?? ""}
+            />
           </Field>
           <Field label="Telefone do responsavel" htmlFor="guardian_phone">
             <Input
@@ -1061,11 +1077,6 @@ function InvoiceBadge({ status }: { status: InvoiceStatus }) {
   }
 
   return <Badge variant="outline">{invoiceStatusLabels[status]}</Badge>;
-}
-
-function buildWhatsappUrl(phone: string) {
-  const digits = phone.replace(/\D/g, "");
-  return `https://wa.me/${digits.startsWith("55") ? digits : `55${digits}`}`;
 }
 
 function formatBytes(size: number | null) {

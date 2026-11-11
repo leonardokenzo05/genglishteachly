@@ -34,6 +34,8 @@ CREATE TABLE teachers (
     email VARCHAR(255) NOT NULL UNIQUE,
     phone VARCHAR(50),
     cpf_cnpj VARCHAR(20),
+    -- Shown in WhatsApp payment reminders; see teacher_pix_key_migration.sql.
+    pix_key VARCHAR(255),
     birth_date DATE,
     address TEXT,
     timezone VARCHAR(100) DEFAULT 'America/Sao_Paulo' NOT NULL,

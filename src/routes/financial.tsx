@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { ChargeWhatsappDialog } from "@/components/financial/ChargeWhatsappDialog";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { MonthlyRevenueChart } from "@/components/charts/MonthlyRevenueChart";
 import {
@@ -565,6 +566,14 @@ function InvoiceRow({
       <TableCell className="text-right text-sm font-semibold">{formatBRL(balance)}</TableCell>
       <TableCell>
         <div className="flex justify-end gap-2">
+          {displayStatus === "overdue" && student && balance > 0 && (
+            <ChargeWhatsappDialog
+              student={student}
+              billingPeriod={invoice.billing_period}
+              dueDate={invoice.due_date}
+              balance={balance}
+            />
+          )}
           <Dialog open={paymentOpen} onOpenChange={onPaymentOpenChange}>
             <DialogTrigger asChild>
               <Button

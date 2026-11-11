@@ -9,6 +9,9 @@ export type FinancialInvoice = Invoice & {
     id: string;
     name: string;
     email: string | null;
+    phone: string | null;
+    guardian_name?: string | null;
+    guardian_phone?: string | null;
     photo_url: string | null;
     photo_display_url: string | null;
     level: Level;
@@ -143,10 +146,12 @@ export function getTodayInputDate() {
 }
 
 async function listFinancialInvoices() {
+  // students(*) traz telefone e responsavel para a cobranca por WhatsApp. As colunas
+  // guardian_* vem de contracts_migration.sql; com "*" a tela funciona mesmo sem ela.
   const { data, error } = await supabase
     .from("invoices")
     .select(
-      "*, students(id, name, email, photo_url, level), payments(id, invoice_id, amount, payment_method, payment_date, receipt_file_path, notes, created_at)",
+      "*, students(*), payments(id, invoice_id, amount, payment_method, payment_date, receipt_file_path, notes, created_at)",
     )
     .order("due_date", { ascending: false });
 

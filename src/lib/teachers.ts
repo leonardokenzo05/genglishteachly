@@ -9,6 +9,7 @@ export type TeacherProfile = {
   email: string;
   phone: string | null;
   cpf_cnpj: string | null;
+  pix_key: string | null;
   timezone: string;
   currency: string;
   language: string;
@@ -23,6 +24,7 @@ export type TeacherProfileUpdate = {
   name: string;
   phone: string | null;
   cpf_cnpj: string | null;
+  pix_key: string | null;
   timezone: string;
   currency: string;
   language: string;
@@ -33,7 +35,7 @@ export async function getTeacherProfile(userId: string) {
   const { data, error } = await supabase
     .from("teachers")
     .select(
-      "id, name, email, phone, cpf_cnpj, timezone, currency, language, avatar_url, active, created_at, updated_at",
+      "id, name, email, phone, cpf_cnpj, pix_key, timezone, currency, language, avatar_url, active, created_at, updated_at",
     )
     .eq("id", userId)
     .maybeSingle();
@@ -52,7 +54,7 @@ export async function updateTeacherProfile(userId: string, input: TeacherProfile
     .update(avatarPath ? { ...profileInput, avatar_url: avatarPath } : profileInput)
     .eq("id", userId)
     .select(
-      "id, name, email, phone, cpf_cnpj, timezone, currency, language, avatar_url, active, created_at, updated_at",
+      "id, name, email, phone, cpf_cnpj, pix_key, timezone, currency, language, avatar_url, active, created_at, updated_at",
     )
     .single();
 
@@ -87,7 +89,7 @@ export async function ensureTeacherProfile(user: User) {
       avatar_url: avatarUrl,
     })
     .select(
-      "id, name, email, phone, cpf_cnpj, timezone, currency, language, avatar_url, active, created_at, updated_at",
+      "id, name, email, phone, cpf_cnpj, pix_key, timezone, currency, language, avatar_url, active, created_at, updated_at",
     )
     .single();
 

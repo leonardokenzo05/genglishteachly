@@ -156,6 +156,7 @@ function Settings() {
       name: getRequiredString(form, "name"),
       phone: getOptionalString(form, "phone"),
       cpf_cnpj: getOptionalString(form, "cpf_cnpj"),
+      pix_key: getOptionalString(form, "pix_key"),
       timezone: getRequiredString(form, "timezone"),
       currency: getRequiredString(form, "currency"),
       language: "pt-BR",
@@ -293,6 +294,14 @@ function SettingsForm({
                 name="cpf_cnpj"
                 defaultValue={profile.cpf_cnpj ?? ""}
                 placeholder="Usado nos contratos"
+              />
+            </Field>
+            <Field label="Chave Pix" htmlFor="pix_key">
+              <Input
+                id="pix_key"
+                name="pix_key"
+                defaultValue={profile.pix_key ?? ""}
+                placeholder="Enviada nas cobrancas por WhatsApp"
               />
             </Field>
             <Field label="Fuso horario" htmlFor="timezone">
