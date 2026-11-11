@@ -187,6 +187,16 @@ Still Mocked / Pending:
 - Drive integration for lesson files/materials.
 - Contracts: electronic signature through the system, editing a draft contract in place, mandatory guardian for minors, and the student-facing view of their own contract.
 
+Backlog agreed with the owner on 2026-11-11 (postponed by the owner; pick up from here):
+
+- Real attendance: per-student monthly lesson count and absence %, plus a per-lesson note of what was covered ("o que foi visto hoje"), which could later feed reports for parents.
+- "Cobrado em" tracking for the WhatsApp "Cobrar" button, so the teacher does not charge the same invoice twice. Needs a new column (e.g. on `invoices`) and SQL in Supabase.
+- LGPD self-service: in-app export of a student's data and permanent deletion (today only deactivation exists), and teacher account deletion. The privacy policy (`/privacidade`) currently says these are requested by email.
+- Automated tests, starting with money logic: recurring invoices, partial payments, and the cancellations done by `setStudentActive` on deactivation.
+- Classrooms/groups ("turmas/salas") are in the original product vision but not in the schema; the owner still has to decide whether lessons stay one-to-one only.
+- Low-priority security hygiene (owner agreed to wait until the app opens to more teachers): restrict Edge Function CORS to the app origins (reuse `GOOGLE_OAUTH_ALLOWED_RETURN_ORIGINS`, then redeploy the six Google functions, `google-auth-callback` with `--no-verify-jwt`), and add `allowed_mime_types` / a file size limit to the `materials` bucket. Supabase Security Advisor was checked clean on 2026-11-11.
+- Small cleanups: `src/lib/mock-data.ts` is imported nowhere (the owner has an uncommitted local edit in it, so ask before deleting); pre-existing `tsc --noEmit` errors in `dashboard.ts`, `receipts.ts`, `students.ts` and `students.$id.tsx` (build unaffected); `public/favicon.ico` is still the old logo.
+
 Important Notes:
 
 - `database/schema.sql` remains the database source of truth.
