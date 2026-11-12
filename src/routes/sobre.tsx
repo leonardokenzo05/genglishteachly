@@ -182,7 +182,11 @@ function AboutPage() {
         </section>
 
         <p className="mt-12 text-center text-sm text-muted-foreground">
-          Dúvidas? Fale com a gente: <ContactEmailLink />
+          Dúvidas? Veja as{" "}
+          <Link to="/ajuda" className="font-medium text-primary underline-offset-4 hover:underline">
+            perguntas frequentes
+          </Link>{" "}
+          ou fale com a gente: <ContactEmailLink />
         </p>
 
         <PublicFooter className="mt-10" />

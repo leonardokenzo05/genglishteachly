@@ -10,6 +10,7 @@ import {
   Receipt,
   ScrollText,
   Settings,
+  HelpCircle,
   LogOut,
 } from "lucide-react";
 import {
@@ -42,6 +43,7 @@ const nav = [
   { title: "Relatórios", url: "/reports", icon: BarChart3 },
   { title: "Recibos", url: "/receipts", icon: Receipt },
   { title: "Configurações", url: "/settings", icon: Settings },
+  { title: "Dúvidas frequentes", url: "/ajuda", icon: HelpCircle },
 ];
 
 export function AppSidebar() {

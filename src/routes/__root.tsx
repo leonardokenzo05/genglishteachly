@@ -157,7 +157,14 @@ function RootComponent() {
   );
 }
 
-const PUBLIC_PATHS = new Set(["/auth", "/reset-password", "/sobre", "/privacidade", "/termos"]);
+const PUBLIC_PATHS = new Set([
+  "/auth",
+  "/reset-password",
+  "/sobre",
+  "/privacidade",
+  "/termos",
+  "/ajuda",
+]);
 
 function RootFrame() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });

@@ -67,7 +67,7 @@ export function ContactEmailLink() {
   );
 }
 
-/** Links para as paginas publicas (sobre, termos, privacidade). */
+/** Links para as paginas publicas (sobre, ajuda, termos, privacidade). */
 export function PublicFooter({ className = "" }: { className?: string }) {
   const linkClass = "hover:text-foreground hover:underline underline-offset-4";
   return (
@@ -77,6 +77,9 @@ export function PublicFooter({ className = "" }: { className?: string }) {
       <span>© {new Date().getFullYear()} GenGlish</span>
       <Link to="/sobre" className={linkClass}>
         Sobre
+      </Link>
+      <Link to="/ajuda" className={linkClass}>
+        Dúvidas frequentes
       </Link>
       <Link to="/termos" className={linkClass}>
         Termos de Uso
