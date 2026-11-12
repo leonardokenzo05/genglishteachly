@@ -151,11 +151,14 @@ function RootComponent() {
   );
 }
 
+const PUBLIC_PATHS = new Set(["/auth", "/reset-password", "/sobre", "/privacidade", "/termos"]);
+
 function RootFrame() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
 
-  // Paginas publicas: login, troca de senha aberta pelo link do email e politica de privacidade.
-  if (pathname === "/auth" || pathname === "/reset-password" || pathname === "/privacidade") {
+  // Paginas publicas: login, troca de senha aberta pelo link do email, pagina inicial publica
+  // e paginas legais (links cadastrados na tela de consentimento OAuth do Google).
+  if (PUBLIC_PATHS.has(pathname)) {
     return <Outlet />;
   }
 

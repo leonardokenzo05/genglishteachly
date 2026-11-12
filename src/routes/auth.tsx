@@ -26,6 +26,7 @@ import { toast } from "sonner";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { GenGlishLogo } from "@/components/layout/GenGlishLogo";
+import { PublicFooter } from "@/components/layout/LegalPage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -422,7 +423,14 @@ function AuthPage() {
               </p>
               {!isSignIn && (
                 <p className="text-center text-xs text-muted-foreground">
-                  Ao criar a conta, você concorda com a{" "}
+                  Ao criar a conta, você concorda com os{" "}
+                  <Link
+                    to="/termos"
+                    className="font-medium text-primary underline-offset-4 hover:underline"
+                  >
+                    Termos de Uso
+                  </Link>{" "}
+                  e a{" "}
                   <Link
                     to="/privacidade"
                     className="font-medium text-primary underline-offset-4 hover:underline"
@@ -432,6 +440,7 @@ function AuthPage() {
                   .
                 </p>
               )}
+              <PublicFooter className="mt-2" />
             </>
           )}
         </div>
