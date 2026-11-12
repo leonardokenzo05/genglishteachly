@@ -94,6 +94,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           "Gerencie alunos, agenda, pagamentos e materiais em um só lugar. Menos planilhas, mais aulas.",
       },
       { name: "author", content: "GenGlish" },
+      // Prova de propriedade do dominio no Google Search Console (exigida pela verificacao do
+      // app OAuth do Google). Nao remova: o Google recheca periodicamente.
+      {
+        name: "google-site-verification",
+        content: "PQMRS2j9Xfnv8SZmNnfu9yGhfz0tlDe5CHocgY0BNFE",
+      },
       { property: "og:title", content: "GenGlish — Suite para professores de inglês" },
       {
         property: "og:description",
