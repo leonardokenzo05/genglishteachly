@@ -1,13 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
   type ChangeEvent,
-  type KeyboardEvent,
 } from "react";
 import { toast } from "sonner";
 import {
@@ -27,11 +28,9 @@ import {
   Pencil,
   Plus,
   Presentation,
-  Redo2,
   Search,
   StickyNote,
   Trash2,
-  Undo2,
   Upload,
 } from "lucide-react";
 
@@ -53,7 +52,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -76,6 +74,10 @@ import {
 } from "@/lib/materials";
 import { materialTypeLabels, type MaterialType } from "@/lib/students";
 import { formatBytes } from "@/lib/format";
+import { extractNoteHrefs, noteContentToHtml, noteContentToPlainText } from "@/lib/note-content";
+
+// Loaded only when a note is opened, so the editor library stays out of the main bundle.
+const NoteRichEditor = lazy(() => import("@/components/materials/NoteRichEditor"));
 
 export const Route = createFileRoute("/materials")({
   head: () => ({ meta: [{ title: "Materiais - GenGlish" }] }),
@@ -106,9 +108,6 @@ const typeIcon: Record<MaterialType, React.ComponentType<{ className?: string }>
 
 const noteAutosaveDelayMs = 800;
 const untitledNoteTitle = "Sem título";
-// Typing without a pause longer than this is undone in one step, like Word does.
-const noteUndoGroupMs = 1000;
-const noteUndoLimit = 200;
 const noteLinkPattern = /\b(?:https?:\/\/|www\.)[^\s<>"']+/gi;
 
 type FolderForm = {
@@ -810,7 +809,7 @@ function MaterialCard({
   const [opening, setOpening] = useState(false);
   const Icon = typeIcon[material.type] ?? FileText;
   const isNote = material.type === "note";
-  const preview = isNote ? material.content : material.description;
+  const preview = isNote ? noteContentToPlainText(material.content) : material.description;
 
   async function openMaterial() {
     if (isNote) {
@@ -1136,7 +1135,7 @@ function NoteEditorDialog({
 }) {
   const queryClient = useQueryClient();
   const [title, setTitle] = useState(note?.title ?? "");
-  const [content, setContent] = useState(note?.content ?? "");
+  const [content, setContent] = useState(() => noteContentToHtml(note?.content));
   const [folderId, setFolderId] = useState(
     note ? (note.folder_id ?? noFolderValue) : initialFolderId,
   );
@@ -1146,11 +1145,11 @@ function NoteEditorDialog({
   const dirtyRef = useRef(false);
   const savingRef = useRef(false);
   const timerRef = useRef<number | undefined>(undefined);
-  const contentRef = useRef<HTMLTextAreaElement>(null);
-  const [undoStack, setUndoStack] = useState<string[]>([]);
-  const [redoStack, setRedoStack] = useState<string[]>([]);
-  const lastEditAtRef = useRef(0);
-  const noteLinks = useMemo(() => extractNoteLinks(content), [content]);
+  const noteLinks = useMemo(
+    () =>
+      extractNoteLinks([noteContentToPlainText(content), ...extractNoteHrefs(content)].join("\n")),
+    [content],
+  );
   const [showAllLinks, setShowAllLinks] = useState(false);
   const visibleLinks = showAllLinks ? noteLinks : noteLinks.slice(0, NOTE_LINKS_PREVIEW);
   draftRef.current = { title, content, folderId };
@@ -1223,53 +1222,8 @@ function NoteEditorDialog({
   }
 
   function handleContentChange(nextContent: string) {
-    const now = Date.now();
-    if (now - lastEditAtRef.current > noteUndoGroupMs) {
-      setUndoStack((stack) => [...stack, content].slice(-noteUndoLimit));
-    }
-    lastEditAtRef.current = now;
-    setRedoStack([]);
     setContent(nextContent);
     scheduleSave();
-  }
-
-  // The content history is kept here instead of relying on the browser's native
-  // undo, which is unreliable on React-controlled fields.
-  function restoreContent(nextContent: string) {
-    const caret = getFirstDifferenceIndex(content, nextContent);
-    lastEditAtRef.current = 0;
-    setContent(nextContent);
-    scheduleSave();
-    requestAnimationFrame(() => contentRef.current?.setSelectionRange(caret, caret));
-  }
-
-  function undoContent() {
-    const previous = undoStack.at(-1);
-    if (previous === undefined) return;
-    setUndoStack((stack) => stack.slice(0, -1));
-    setRedoStack((stack) => [...stack, content]);
-    restoreContent(previous);
-  }
-
-  function redoContent() {
-    const next = redoStack.at(-1);
-    if (next === undefined) return;
-    setRedoStack((stack) => stack.slice(0, -1));
-    setUndoStack((stack) => [...stack, content]);
-    restoreContent(next);
-  }
-
-  function handleContentKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (!event.ctrlKey && !event.metaKey) return;
-    const key = event.key.toLowerCase();
-
-    if (key === "z" && !event.shiftKey) {
-      event.preventDefault();
-      undoContent();
-    } else if (key === "y" || (key === "z" && event.shiftKey)) {
-      event.preventDefault();
-      redoContent();
-    }
   }
 
   function handleOpenChange(nextOpen: boolean) {
@@ -1330,16 +1284,19 @@ function NoteEditorDialog({
               </Select>
             </div>
           </div>
-          <Textarea
-            ref={contentRef}
-            aria-label="Conteúdo da anotação"
-            autoFocus={!!note}
-            value={content}
-            onChange={(event) => handleContentChange(event.target.value)}
-            onKeyDown={handleContentKeyDown}
-            placeholder="Escreva sua anotação..."
-            className="min-h-72 resize-y"
-          />
+          <Suspense
+            fallback={
+              <div className="grid min-h-80 place-items-center rounded-md border">
+                <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+              </div>
+            }
+          >
+            <NoteRichEditor
+              initialContent={content}
+              autoFocus={!!note}
+              onChange={handleContentChange}
+            />
+          </Suspense>
           {noteLinks.length > 0 && (
             <div className="grid gap-1.5">
               <p className="text-xs font-medium text-muted-foreground">
@@ -1389,26 +1346,6 @@ function NoteEditorDialog({
               {statusLabel[status]}
             </p>
             <div className="flex gap-2">
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={undoContent}
-                disabled={undoStack.length === 0}
-                title="Desfazer (Ctrl+Z)"
-                aria-label="Desfazer"
-              >
-                <Undo2 className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={redoContent}
-                disabled={redoStack.length === 0}
-                title="Refazer (Ctrl+Y)"
-                aria-label="Refazer"
-              >
-                <Redo2 className="h-4 w-4" />
-              </Button>
               {status === "error" && (
                 <Button variant="outline" onClick={() => void saveNow()}>
                   Tentar novamente
@@ -1455,7 +1392,7 @@ function matchesSearch(material: Material, query: string, folders: MaterialFolde
   return [
     material.title,
     material.description ?? "",
-    material.content ?? "",
+    noteContentToPlainText(material.content),
     folderName,
     material.external_url ?? "",
     ...(material.tags ?? []),
@@ -1496,14 +1433,6 @@ function extractNoteLinks(text: string) {
   }
 
   return Array.from(links);
-}
-
-function getFirstDifferenceIndex(previous: string, next: string) {
-  let index = 0;
-  while (index < previous.length && index < next.length && previous[index] === next[index]) {
-    index += 1;
-  }
-  return index;
 }
 
 function formatNoteDate(value: string) {

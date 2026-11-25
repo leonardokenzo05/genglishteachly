@@ -154,3 +154,31 @@
     color: var(--color-foreground);
   }
 }
+
+/* Rich-text material notes (src/components/materials/NoteRichEditor.tsx). */
+@layer components {
+  .note-editor p {
+    min-height: 1.25em;
+  }
+
+  /* Highlight colors are pastel, so the text stays dark even in dark mode. */
+  .note-editor mark {
+    color: oklch(0.2 0.02 260);
+    border-radius: 2px;
+    padding: 0 1px;
+  }
+
+  .note-editor a {
+    color: var(--color-primary);
+    text-decoration: underline;
+    cursor: text;
+  }
+
+  .note-editor p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    color: var(--color-muted-foreground);
+    pointer-events: none;
+  }
+}
