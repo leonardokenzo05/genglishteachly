@@ -248,3 +248,66 @@ async function getCurrentUser() {
 
   return user;
 }
+
+// ---------------------------------------------------------------------------
+// Compartilhamento com alunos (student_materials). O aluno ve os materiais
+// compartilhados na area do aluno (/aluno/materiais).
+// ---------------------------------------------------------------------------
+
+export type ShareableStudent = {
+  id: string;
+  name: string;
+  active: boolean;
+  auth_user_id: string | null;
+};
+
+export async function listShareableStudents() {
+  const { data, error } = await supabase
+    .from("students")
+    .select("id, name, active, auth_user_id")
+    .order("name", { ascending: true });
+
+  if (error) throw error;
+
+  return (data ?? []) as ShareableStudent[];
+}
+
+export async function listMaterialShareStudentIds(materialId: string) {
+  const { data, error } = await supabase
+    .from("student_materials")
+    .select("student_id")
+    .eq("material_id", materialId);
+
+  if (error) throw error;
+
+  return (data ?? []).map((row) => row.student_id as string);
+}
+
+export async function updateMaterialShares(
+  materialId: string,
+  currentStudentIds: string[],
+  nextStudentIds: string[],
+) {
+  const current = new Set(currentStudentIds);
+  const next = new Set(nextStudentIds);
+  const toAdd = nextStudentIds.filter((id) => !current.has(id));
+  const toRemove = currentStudentIds.filter((id) => !next.has(id));
+
+  if (toAdd.length > 0) {
+    const { error } = await supabase
+      .from("student_materials")
+      .insert(toAdd.map((studentId) => ({ student_id: studentId, material_id: materialId })));
+    if (error) throw error;
+  }
+
+  if (toRemove.length > 0) {
+    const { error } = await supabase
+      .from("student_materials")
+      .delete()
+      .eq("material_id", materialId)
+      .in("student_id", toRemove);
+    if (error) throw error;
+  }
+
+  return { added: toAdd.length, removed: toRemove.length };
+}

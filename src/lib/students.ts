@@ -36,6 +36,8 @@ export type Student = {
   guardian_phone: string | null;
   guardian_email: string | null;
   active: boolean;
+  // Conta do Supabase Auth do aluno na area do aluno (null = sem acesso).
+  auth_user_id?: string | null;
   joined_at: string;
   created_at: string;
   updated_at: string;

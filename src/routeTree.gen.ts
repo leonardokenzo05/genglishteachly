@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AjudaRouteImport } from './routes/ajuda'
+import { Route as AlunoRouteImport } from './routes/aluno'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ContractsRouteImport } from './routes/contracts'
 import { Route as FinancialRouteImport } from './routes/financial'
@@ -23,6 +24,11 @@ import { Route as ScheduleRouteImport } from './routes/schedule'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SobreRouteImport } from './routes/sobre'
 import { Route as TermosRouteImport } from './routes/termos'
+import { Route as AlunoIndexRouteImport } from './routes/aluno.index'
+import { Route as AlunoAulasRouteImport } from './routes/aluno.aulas'
+import { Route as AlunoFinanceiroRouteImport } from './routes/aluno.financeiro'
+import { Route as AlunoMateriaisRouteImport } from './routes/aluno.materiais'
+import { Route as ConviteTokenRouteImport } from './routes/convite.$token'
 import { Route as StudentsIndexRouteImport } from './routes/students.index'
 import { Route as StudentsIdRouteImport } from './routes/students.$id'
 
@@ -34,6 +40,11 @@ const IndexRoute = IndexRouteImport.update({
 const AjudaRoute = AjudaRouteImport.update({
   id: '/ajuda',
   path: '/ajuda',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AlunoRoute = AlunoRouteImport.update({
+  id: '/aluno',
+  path: '/aluno',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthRoute = AuthRouteImport.update({
@@ -96,6 +107,31 @@ const TermosRoute = TermosRouteImport.update({
   path: '/termos',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AlunoIndexRoute = AlunoIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AlunoRoute,
+} as any)
+const AlunoAulasRoute = AlunoAulasRouteImport.update({
+  id: '/aulas',
+  path: '/aulas',
+  getParentRoute: () => AlunoRoute,
+} as any)
+const AlunoFinanceiroRoute = AlunoFinanceiroRouteImport.update({
+  id: '/financeiro',
+  path: '/financeiro',
+  getParentRoute: () => AlunoRoute,
+} as any)
+const AlunoMateriaisRoute = AlunoMateriaisRouteImport.update({
+  id: '/materiais',
+  path: '/materiais',
+  getParentRoute: () => AlunoRoute,
+} as any)
+const ConviteTokenRoute = ConviteTokenRouteImport.update({
+  id: '/convite/$token',
+  path: '/convite/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StudentsIndexRoute = StudentsIndexRouteImport.update({
   id: '/students/',
   path: '/students/',
@@ -110,6 +146,7 @@ const StudentsIdRoute = StudentsIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/ajuda': typeof AjudaRoute
+  '/aluno': typeof AlunoRouteWithChildren
   '/auth': typeof AuthRoute
   '/contracts': typeof ContractsRoute
   '/financial': typeof FinancialRoute
@@ -122,7 +159,12 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/sobre': typeof SobreRoute
   '/termos': typeof TermosRoute
+  '/aluno/aulas': typeof AlunoAulasRoute
+  '/aluno/financeiro': typeof AlunoFinanceiroRoute
+  '/aluno/materiais': typeof AlunoMateriaisRoute
+  '/convite/$token': typeof ConviteTokenRoute
   '/students/$id': typeof StudentsIdRoute
+  '/aluno/': typeof AlunoIndexRoute
   '/students/': typeof StudentsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -140,13 +182,19 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/sobre': typeof SobreRoute
   '/termos': typeof TermosRoute
+  '/aluno/aulas': typeof AlunoAulasRoute
+  '/aluno/financeiro': typeof AlunoFinanceiroRoute
+  '/aluno/materiais': typeof AlunoMateriaisRoute
+  '/convite/$token': typeof ConviteTokenRoute
   '/students/$id': typeof StudentsIdRoute
+  '/aluno': typeof AlunoIndexRoute
   '/students': typeof StudentsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/ajuda': typeof AjudaRoute
+  '/aluno': typeof AlunoRouteWithChildren
   '/auth': typeof AuthRoute
   '/contracts': typeof ContractsRoute
   '/financial': typeof FinancialRoute
@@ -159,7 +207,12 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/sobre': typeof SobreRoute
   '/termos': typeof TermosRoute
+  '/aluno/aulas': typeof AlunoAulasRoute
+  '/aluno/financeiro': typeof AlunoFinanceiroRoute
+  '/aluno/materiais': typeof AlunoMateriaisRoute
+  '/convite/$token': typeof ConviteTokenRoute
   '/students/$id': typeof StudentsIdRoute
+  '/aluno/': typeof AlunoIndexRoute
   '/students/': typeof StudentsIndexRoute
 }
 export interface FileRouteTypes {
@@ -167,6 +220,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/ajuda'
+    | '/aluno'
     | '/auth'
     | '/contracts'
     | '/financial'
@@ -179,7 +233,12 @@ export interface FileRouteTypes {
     | '/settings'
     | '/sobre'
     | '/termos'
+    | '/aluno/aulas'
+    | '/aluno/financeiro'
+    | '/aluno/materiais'
+    | '/convite/$token'
     | '/students/$id'
+    | '/aluno/'
     | '/students/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -197,12 +256,18 @@ export interface FileRouteTypes {
     | '/settings'
     | '/sobre'
     | '/termos'
+    | '/aluno/aulas'
+    | '/aluno/financeiro'
+    | '/aluno/materiais'
+    | '/convite/$token'
     | '/students/$id'
+    | '/aluno'
     | '/students'
   id:
     | '__root__'
     | '/'
     | '/ajuda'
+    | '/aluno'
     | '/auth'
     | '/contracts'
     | '/financial'
@@ -215,13 +280,19 @@ export interface FileRouteTypes {
     | '/settings'
     | '/sobre'
     | '/termos'
+    | '/aluno/aulas'
+    | '/aluno/financeiro'
+    | '/aluno/materiais'
+    | '/convite/$token'
     | '/students/$id'
+    | '/aluno/'
     | '/students/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AjudaRoute: typeof AjudaRoute
+  AlunoRoute: typeof AlunoRouteWithChildren
   AuthRoute: typeof AuthRoute
   ContractsRoute: typeof ContractsRoute
   FinancialRoute: typeof FinancialRoute
@@ -234,6 +305,7 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   SobreRoute: typeof SobreRoute
   TermosRoute: typeof TermosRoute
+  ConviteTokenRoute: typeof ConviteTokenRoute
   StudentsIdRoute: typeof StudentsIdRoute
   StudentsIndexRoute: typeof StudentsIndexRoute
 }
@@ -252,6 +324,13 @@ declare module '@tanstack/react-router' {
       path: '/ajuda'
       fullPath: '/ajuda'
       preLoaderRoute: typeof AjudaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/aluno': {
+      id: '/aluno'
+      path: '/aluno'
+      fullPath: '/aluno'
+      preLoaderRoute: typeof AlunoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth': {
@@ -338,6 +417,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TermosRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/aluno/': {
+      id: '/aluno/'
+      path: '/'
+      fullPath: '/aluno/'
+      preLoaderRoute: typeof AlunoIndexRouteImport
+      parentRoute: typeof AlunoRoute
+    }
+    '/aluno/aulas': {
+      id: '/aluno/aulas'
+      path: '/aulas'
+      fullPath: '/aluno/aulas'
+      preLoaderRoute: typeof AlunoAulasRouteImport
+      parentRoute: typeof AlunoRoute
+    }
+    '/aluno/financeiro': {
+      id: '/aluno/financeiro'
+      path: '/financeiro'
+      fullPath: '/aluno/financeiro'
+      preLoaderRoute: typeof AlunoFinanceiroRouteImport
+      parentRoute: typeof AlunoRoute
+    }
+    '/aluno/materiais': {
+      id: '/aluno/materiais'
+      path: '/materiais'
+      fullPath: '/aluno/materiais'
+      preLoaderRoute: typeof AlunoMateriaisRouteImport
+      parentRoute: typeof AlunoRoute
+    }
+    '/convite/$token': {
+      id: '/convite/$token'
+      path: '/convite/$token'
+      fullPath: '/convite/$token'
+      preLoaderRoute: typeof ConviteTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/students/': {
       id: '/students/'
       path: '/students'
@@ -355,9 +469,26 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AlunoRouteChildren {
+  AlunoAulasRoute: typeof AlunoAulasRoute
+  AlunoFinanceiroRoute: typeof AlunoFinanceiroRoute
+  AlunoMateriaisRoute: typeof AlunoMateriaisRoute
+  AlunoIndexRoute: typeof AlunoIndexRoute
+}
+
+const AlunoRouteChildren: AlunoRouteChildren = {
+  AlunoAulasRoute: AlunoAulasRoute,
+  AlunoFinanceiroRoute: AlunoFinanceiroRoute,
+  AlunoMateriaisRoute: AlunoMateriaisRoute,
+  AlunoIndexRoute: AlunoIndexRoute,
+}
+
+const AlunoRouteWithChildren = AlunoRoute._addFileChildren(AlunoRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AjudaRoute: AjudaRoute,
+  AlunoRoute: AlunoRouteWithChildren,
   AuthRoute: AuthRoute,
   ContractsRoute: ContractsRoute,
   FinancialRoute: FinancialRoute,
@@ -370,6 +501,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   SobreRoute: SobreRoute,
   TermosRoute: TermosRoute,
+  ConviteTokenRoute: ConviteTokenRoute,
   StudentsIdRoute: StudentsIdRoute,
   StudentsIndexRoute: StudentsIndexRoute,
 }

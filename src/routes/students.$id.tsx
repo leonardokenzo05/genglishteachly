@@ -34,6 +34,7 @@ import { ContractGeneratorDialog } from "@/components/contracts/ContractGenerato
 import { ContractsTable } from "@/components/contracts/ContractsTable";
 import { ChargeWhatsappDialog } from "@/components/financial/ChargeWhatsappDialog";
 import { ScheduleMakeupDialog } from "@/components/makeups/ScheduleMakeupDialog";
+import { StudentPortalAccessCard } from "@/components/student/StudentPortalAccessCard";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -410,6 +411,7 @@ function StudentProfile() {
         </TabsList>
 
         <TabsContent value="data" className="grid gap-4 md:grid-cols-2">
+          <StudentPortalAccessCard student={student} />
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Contato</CardTitle>

@@ -32,9 +32,11 @@ import {
   StickyNote,
   Trash2,
   Upload,
+  Users,
 } from "lucide-react";
 
 import { PageHeader } from "@/components/layout/PageHeader";
+import { ShareMaterialDialog } from "@/components/materials/ShareMaterialDialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -65,6 +67,7 @@ import {
   deleteMaterial,
   deleteMaterialFolder,
   getMaterialDownloadUrl,
+  isMaterialShareable,
   listMaterialFolders,
   listMaterials,
   renameMaterialFolder,
@@ -172,6 +175,7 @@ function Materials() {
   const [materialForm, setMaterialForm] = useState<MaterialForm>(() => buildMaterialForm());
   const [noteEditor, setNoteEditor] = useState<NoteEditorState | null>(null);
   const [noteEditorOpen, setNoteEditorOpen] = useState(false);
+  const [materialToShare, setMaterialToShare] = useState<Material | null>(null);
   const [collapsedFolderIds, setCollapsedFolderIds] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
@@ -537,6 +541,7 @@ function Materials() {
                   }
                   onDelete={() => deleteMutation.mutate(material)}
                   onOpenNote={() => openNoteEditor(material)}
+                  onShare={() => setMaterialToShare(material)}
                 />
               ))}
             </div>
@@ -619,6 +624,7 @@ function Materials() {
           onOpenChange={setNoteEditorOpen}
         />
       )}
+      <ShareMaterialDialog material={materialToShare} onClose={() => setMaterialToShare(null)} />
     </div>
   );
 }
@@ -798,6 +804,7 @@ function MaterialCard({
   deleting,
   onDelete,
   onOpenNote,
+  onShare,
 }: {
   material: Material;
   folder?: MaterialFolder;
@@ -805,6 +812,7 @@ function MaterialCard({
   deleting: boolean;
   onDelete: () => void;
   onOpenNote: () => void;
+  onShare: () => void;
 }) {
   const [opening, setOpening] = useState(false);
   const Icon = typeIcon[material.type] ?? FileText;
@@ -885,6 +893,18 @@ function MaterialCard({
               )}
               Abrir
             </Button>
+            {isMaterialShareable(material) && (
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={onShare}
+                disabled={deleting}
+                title="Compartilhar com alunos"
+                aria-label={`Compartilhar ${material.title} com alunos`}
+              >
+                <Users className="h-4 w-4" />
+              </Button>
+            )}
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button

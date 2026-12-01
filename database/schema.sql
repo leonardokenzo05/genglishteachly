@@ -69,6 +69,8 @@ CREATE TABLE students (
     guardian_phone VARCHAR(50),
     guardian_email VARCHAR(255),
     active BOOLEAN DEFAULT TRUE NOT NULL,
+    -- Student portal login (see section 11). Set only by accept_student_invite().
+    auth_user_id UUID UNIQUE REFERENCES auth.users(id) ON DELETE SET NULL,
     joined_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL
@@ -901,3 +903,438 @@ USING (
     bucket_id = 'materials'
     AND (storage.foldername(name))[1] = auth.uid()::text
 );
+
+-- ----------------------------------------------------------------------------
+-- 11. STUDENT PORTAL (area do aluno)
+-- ----------------------------------------------------------------------------
+-- Same content as database/student_portal_migration.sql. Students log in with
+-- their own Supabase Auth account linked through students.auth_user_id and read
+-- their data only through the student_portal_* functions (safe columns only).
+
+-- Teachers can manage their students through RLS, so without this guard a
+-- teacher could point `auth_user_id` at any account. The only allowed change
+-- to a non-null value is the logged-in student linking themselves (done inside
+-- accept_student_invite). Clearing the link (revoking access) is always allowed.
+CREATE OR REPLACE FUNCTION public.guard_student_auth_link()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.auth_user_id IS NULL THEN
+        RETURN NEW;
+    END IF;
+
+    IF TG_OP = 'UPDATE' AND NEW.auth_user_id IS NOT DISTINCT FROM OLD.auth_user_id THEN
+        RETURN NEW;
+    END IF;
+
+    IF NEW.auth_user_id IS DISTINCT FROM auth.uid()
+        OR EXISTS (SELECT 1 FROM public.teachers WHERE id = NEW.auth_user_id) THEN
+        RAISE EXCEPTION 'A conta do aluno so pode ser vinculada pelo convite.';
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SET search_path = public;
+
+DROP TRIGGER IF EXISTS trg_guard_student_auth_link ON public.students;
+CREATE TRIGGER trg_guard_student_auth_link
+    BEFORE INSERT OR UPDATE OF auth_user_id ON public.students
+    FOR EACH ROW EXECUTE FUNCTION public.guard_student_auth_link();
+
+-- ----------------------------------------------------------------------------
+-- 2. INVITES
+-- ----------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS public.student_invites (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    teacher_id UUID NOT NULL REFERENCES public.teachers(id) ON DELETE CASCADE,
+    student_id UUID NOT NULL REFERENCES public.students(id) ON DELETE CASCADE,
+    -- Random, unguessable code used in the invite link.
+    token UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+    expires_at TIMESTAMP WITH TIME ZONE DEFAULT (NOW() + INTERVAL '7 days') NOT NULL,
+    accepted_at TIMESTAMP WITH TIME ZONE,
+    accepted_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+    revoked_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_student_invites_student ON public.student_invites(student_id);
+
+ALTER TABLE public.student_invites ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Teachers can manage own student invites" ON public.student_invites;
+CREATE POLICY "Teachers can manage own student invites"
+ON public.student_invites
+FOR ALL
+TO authenticated
+USING (teacher_id = auth.uid())
+WITH CHECK (
+    teacher_id = auth.uid()
+    AND EXISTS (
+        SELECT 1 FROM public.students
+        WHERE students.id = student_invites.student_id
+        AND students.teacher_id = auth.uid()
+    )
+);
+
+-- Teacher creates a fresh invite; older pending invites for the same student
+-- are revoked so only the newest link works. Runs with the teacher's own
+-- permissions (RLS applies).
+CREATE OR REPLACE FUNCTION public.create_student_invite(p_student_id UUID)
+RETURNS public.student_invites AS $$
+DECLARE
+    v_invite public.student_invites;
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM public.students
+        WHERE id = p_student_id AND teacher_id = auth.uid()
+    ) THEN
+        RAISE EXCEPTION 'Aluno nao encontrado.';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM public.students
+        WHERE id = p_student_id AND auth_user_id IS NOT NULL
+    ) THEN
+        RAISE EXCEPTION 'Este aluno ja tem acesso a area do aluno.';
+    END IF;
+
+    UPDATE public.student_invites
+    SET revoked_at = NOW()
+    WHERE student_id = p_student_id
+    AND accepted_at IS NULL
+    AND revoked_at IS NULL;
+
+    INSERT INTO public.student_invites (teacher_id, student_id)
+    VALUES (auth.uid(), p_student_id)
+    RETURNING * INTO v_invite;
+
+    RETURN v_invite;
+END;
+$$ LANGUAGE plpgsql SECURITY INVOKER SET search_path = public;
+
+-- Public info shown on the invite page (works before login). Returns only the
+-- teacher name, the student's first name and the invite status.
+CREATE OR REPLACE FUNCTION public.get_student_invite_info(p_token UUID)
+RETURNS TABLE (status TEXT, teacher_name TEXT, student_first_name TEXT) AS $$
+BEGIN
+    RETURN QUERY
+    SELECT
+        CASE
+            WHEN i.revoked_at IS NOT NULL THEN 'revoked'
+            WHEN i.accepted_at IS NOT NULL THEN 'accepted'
+            WHEN i.expires_at < NOW() THEN 'expired'
+            ELSE 'valid'
+        END,
+        t.name::TEXT,
+        split_part(trim(s.name), ' ', 1)
+    FROM public.student_invites i
+    JOIN public.students s ON s.id = i.student_id
+    JOIN public.teachers t ON t.id = i.teacher_id
+    WHERE i.token = p_token;
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
+
+-- Links the logged-in account to the invited student.
+CREATE OR REPLACE FUNCTION public.accept_student_invite(p_token UUID)
+RETURNS UUID AS $$
+DECLARE
+    v_uid UUID := auth.uid();
+    v_invite public.student_invites;
+    v_student public.students;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'Entre na sua conta para aceitar o convite.';
+    END IF;
+
+    SELECT * INTO v_invite
+    FROM public.student_invites
+    WHERE token = p_token
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Convite invalido.';
+    END IF;
+
+    -- Accepting twice with the same account is harmless.
+    IF v_invite.accepted_at IS NOT NULL THEN
+        IF v_invite.accepted_by = v_uid
+            AND EXISTS (
+                SELECT 1 FROM public.students
+                WHERE id = v_invite.student_id AND auth_user_id = v_uid
+            ) THEN
+            RETURN v_invite.student_id;
+        END IF;
+        RAISE EXCEPTION 'Este convite ja foi usado.';
+    END IF;
+
+    IF v_invite.revoked_at IS NOT NULL THEN
+        RAISE EXCEPTION 'Este convite foi cancelado. Peca um novo ao seu professor.';
+    END IF;
+
+    IF v_invite.expires_at < NOW() THEN
+        RAISE EXCEPTION 'Este convite expirou. Peca um novo ao seu professor.';
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM public.teachers WHERE id = v_uid) THEN
+        RAISE EXCEPTION 'Esta conta ja e de professor. Use outro email para a area do aluno.';
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM public.students WHERE auth_user_id = v_uid) THEN
+        RAISE EXCEPTION 'Esta conta ja esta vinculada a outro aluno.';
+    END IF;
+
+    SELECT * INTO v_student
+    FROM public.students
+    WHERE id = v_invite.student_id
+    FOR UPDATE;
+
+    IF v_student.auth_user_id IS NOT NULL THEN
+        RAISE EXCEPTION 'Este aluno ja tem uma conta vinculada.';
+    END IF;
+
+    UPDATE public.students
+    SET auth_user_id = v_uid
+    WHERE id = v_invite.student_id;
+
+    UPDATE public.student_invites
+    SET accepted_at = NOW(), accepted_by = v_uid
+    WHERE id = v_invite.id;
+
+    UPDATE public.student_invites
+    SET revoked_at = NOW()
+    WHERE student_id = v_invite.student_id
+    AND id <> v_invite.id
+    AND accepted_at IS NULL
+    AND revoked_at IS NULL;
+
+    RETURN v_invite.student_id;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+-- ----------------------------------------------------------------------------
+-- 3. ROLE OF THE LOGGED-IN ACCOUNT
+-- ----------------------------------------------------------------------------
+
+-- 'teacher', 'student' or 'none' (account exists but is not linked yet).
+CREATE OR REPLACE FUNCTION public.get_my_role()
+RETURNS TEXT AS $$
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RETURN 'none';
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.teachers WHERE id = auth.uid()) THEN
+        RETURN 'teacher';
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.students WHERE auth_user_id = auth.uid()) THEN
+        RETURN 'student';
+    END IF;
+    RETURN 'none';
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
+
+-- ----------------------------------------------------------------------------
+-- 4. STUDENT PORTAL READ FUNCTIONS (safe columns only)
+-- ----------------------------------------------------------------------------
+
+-- Student and teacher info used by the portal header, the PIX box and the
+-- receipt PDF (the receipt already carries the teacher's name/CPF/contact).
+CREATE OR REPLACE FUNCTION public.student_portal_profile()
+RETURNS TABLE (
+    student_id UUID,
+    student_name TEXT,
+    student_cpf_cnpj TEXT,
+    student_active BOOLEAN,
+    teacher_name TEXT,
+    teacher_email TEXT,
+    teacher_phone TEXT,
+    teacher_cpf_cnpj TEXT,
+    teacher_pix_key TEXT
+) AS $$
+BEGIN
+    RETURN QUERY
+    SELECT
+        s.id,
+        s.name::TEXT,
+        s.cpf_cnpj::TEXT,
+        s.active,
+        t.name::TEXT,
+        t.email::TEXT,
+        t.phone::TEXT,
+        t.cpf_cnpj::TEXT,
+        t.pix_key::TEXT
+    FROM public.students s
+    JOIN public.teachers t ON t.id = s.teacher_id
+    WHERE s.auth_user_id = auth.uid();
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
+
+CREATE OR REPLACE FUNCTION public.student_portal_lessons()
+RETURNS TABLE (
+    id UUID,
+    start_time TIMESTAMP WITH TIME ZONE,
+    end_time TIMESTAMP WITH TIME ZONE,
+    duration_minutes INTEGER,
+    status class_status_enum,
+    meet_link TEXT
+) AS $$
+BEGIN
+    RETURN QUERY
+    SELECT l.id, l.start_time, l.end_time, l.duration_minutes, l.status, l.meet_link::TEXT
+    FROM public.lessons l
+    JOIN public.students s ON s.id = l.student_id
+    WHERE s.auth_user_id = auth.uid()
+    ORDER BY l.start_time;
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
+
+CREATE OR REPLACE FUNCTION public.student_portal_makeups()
+RETURNS TABLE (
+    id UUID,
+    original_date TIMESTAMP WITH TIME ZONE,
+    scheduled_date TIMESTAMP WITH TIME ZONE,
+    status makeup_status_enum
+) AS $$
+BEGIN
+    RETURN QUERY
+    SELECT m.id, m.original_date, m.scheduled_date, m.status
+    FROM public.makeup_lessons m
+    JOIN public.students s ON s.id = m.student_id
+    WHERE s.auth_user_id = auth.uid()
+    ORDER BY m.original_date DESC;
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
+
+CREATE OR REPLACE FUNCTION public.student_portal_invoices()
+RETURNS TABLE (
+    id UUID,
+    billing_period TEXT,
+    amount_original DECIMAL(10, 2),
+    amount_paid DECIMAL(10, 2),
+    discount DECIMAL(10, 2),
+    interest DECIMAL(10, 2),
+    fine DECIMAL(10, 2),
+    status invoice_status_enum,
+    due_date DATE,
+    payment_date TIMESTAMP WITH TIME ZONE
+) AS $$
+BEGIN
+    RETURN QUERY
+    SELECT
+        i.id, i.billing_period::TEXT, i.amount_original, i.amount_paid, i.discount,
+        i.interest, i.fine, i.status, i.due_date, i.payment_date
+    FROM public.invoices i
+    JOIN public.students s ON s.id = i.student_id
+    WHERE s.auth_user_id = auth.uid()
+    ORDER BY i.due_date DESC;
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
+
+CREATE OR REPLACE FUNCTION public.student_portal_payments()
+RETURNS TABLE (
+    id UUID,
+    invoice_id UUID,
+    billing_period TEXT,
+    amount DECIMAL(10, 2),
+    payment_method payment_method_enum,
+    payment_date TIMESTAMP WITH TIME ZONE
+) AS $$
+BEGIN
+    RETURN QUERY
+    SELECT p.id, p.invoice_id, i.billing_period::TEXT, p.amount, p.payment_method, p.payment_date
+    FROM public.payments p
+    JOIN public.invoices i ON i.id = p.invoice_id
+    JOIN public.students s ON s.id = i.student_id
+    WHERE s.auth_user_id = auth.uid()
+    ORDER BY p.payment_date DESC;
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
+
+-- Only materials the teacher explicitly shared with this student (notes are
+-- never shareable, see is_material_type_shareable).
+CREATE OR REPLACE FUNCTION public.student_portal_materials()
+RETURNS TABLE (
+    id UUID,
+    title TEXT,
+    description TEXT,
+    type material_type_enum,
+    file_path TEXT,
+    external_url TEXT,
+    size_bytes BIGINT,
+    shared_at TIMESTAMP WITH TIME ZONE
+) AS $$
+BEGIN
+    RETURN QUERY
+    SELECT
+        m.id, m.title::TEXT, m.description, m.type, m.file_path, m.external_url,
+        m.size_bytes, sm.shared_at
+    FROM public.student_materials sm
+    JOIN public.materials m ON m.id = sm.material_id
+    JOIN public.students s ON s.id = sm.student_id
+    WHERE s.auth_user_id = auth.uid()
+    AND m.teacher_id = s.teacher_id
+    AND public.is_material_type_shareable(m.type::text)
+    ORDER BY sm.shared_at DESC;
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
+
+-- ----------------------------------------------------------------------------
+-- 5. STORAGE: students can download only files shared with them
+-- ----------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION public.student_can_read_material_file(p_path TEXT)
+RETURNS BOOLEAN AS $$
+BEGIN
+    RETURN EXISTS (
+        SELECT 1
+        FROM public.student_materials sm
+        JOIN public.materials m ON m.id = sm.material_id
+        JOIN public.students s ON s.id = sm.student_id
+        WHERE s.auth_user_id = auth.uid()
+        AND m.teacher_id = s.teacher_id
+        AND m.file_path = p_path
+        AND public.is_material_type_shareable(m.type::text)
+    );
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
+
+DROP POLICY IF EXISTS "Students can read shared material files" ON storage.objects;
+CREATE POLICY "Students can read shared material files"
+ON storage.objects
+FOR SELECT
+TO authenticated
+USING (
+    bucket_id = 'materials'
+    AND public.student_can_read_material_file(name)
+);
+
+-- ----------------------------------------------------------------------------
+-- 6. FUNCTION PERMISSIONS
+-- ----------------------------------------------------------------------------
+-- Supabase lets everyone (including anonymous visitors) call new functions by
+-- default. Only the invite info is public; everything else needs a login.
+
+REVOKE ALL ON FUNCTION public.create_student_invite(UUID) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.get_student_invite_info(UUID) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.accept_student_invite(UUID) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.get_my_role() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.student_portal_profile() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.student_portal_lessons() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.student_portal_makeups() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.student_portal_invoices() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.student_portal_payments() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.student_portal_materials() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.student_can_read_material_file(TEXT) FROM PUBLIC, anon;
+
+GRANT EXECUTE ON FUNCTION public.create_student_invite(UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.get_student_invite_info(UUID) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.accept_student_invite(UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.get_my_role() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.student_portal_profile() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.student_portal_lessons() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.student_portal_makeups() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.student_portal_invoices() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.student_portal_payments() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.student_portal_materials() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.student_can_read_material_file(TEXT) TO authenticated;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.student_invites TO authenticated;

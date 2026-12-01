@@ -171,12 +171,22 @@ function RootFrame() {
 
   // Paginas publicas: login, troca de senha aberta pelo link do email, pagina inicial publica
   // e paginas legais (links cadastrados na tela de consentimento OAuth do Google).
-  if (PUBLIC_PATHS.has(pathname)) {
+  // /convite/$token tambem e publica: o aluno abre o link antes de ter conta.
+  if (PUBLIC_PATHS.has(pathname) || pathname.startsWith("/convite/")) {
     return <Outlet />;
   }
 
+  // Area do aluno: layout proprio em src/routes/aluno.tsx.
+  if (pathname === "/aluno" || pathname.startsWith("/aluno/")) {
+    return (
+      <AuthGate area="student">
+        <Outlet />
+      </AuthGate>
+    );
+  }
+
   return (
-    <AuthGate>
+    <AuthGate area="teacher">
       <SidebarProvider>
         <div className="flex min-h-screen w-full bg-background">
           <AppSidebar />
@@ -202,13 +212,13 @@ function RootFrame() {
   );
 }
 
-function AuthGate({ children }: { children: ReactNode }) {
-  const { loading, profileReady, user } = useAuth();
+function AuthGate({ area, children }: { area: "teacher" | "student"; children: ReactNode }) {
+  const { loading, profileReady, role, user } = useAuth();
 
   if (loading || (user && !profileReady)) {
     return (
       <div className="grid min-h-screen place-items-center bg-background px-4 text-sm text-muted-foreground">
-        {loading ? "Carregando sessao..." : "Preparando perfil do professor..."}
+        {loading ? "Carregando sessao..." : "Preparando seu acesso..."}
       </div>
     );
   }
@@ -217,7 +227,48 @@ function AuthGate({ children }: { children: ReactNode }) {
     return <Navigate to="/auth" replace />;
   }
 
+  if (role === "none") {
+    return <PendingAccessScreen />;
+  }
+
+  // Cada papel so enxerga a propria area. A protecao de verdade esta no banco
+  // (RLS e funcoes student_portal_*); isto so evita telas vazias ou com erro.
+  if (area === "teacher" && role === "student") {
+    return <Navigate to="/aluno" replace />;
+  }
+
+  if (area === "student" && role === "teacher") {
+    return <Navigate to="/" replace />;
+  }
+
   return children;
+}
+
+function PendingAccessScreen() {
+  const { linkError, signOut, user } = useAuth();
+
+  return (
+    <div className="grid min-h-screen place-items-center bg-background px-4">
+      <div className="w-full max-w-md space-y-4 rounded-xl border border-border bg-card p-6 text-center shadow-sm">
+        <h1 className="text-lg font-semibold text-foreground">Acesso ainda nao liberado</h1>
+        <p className="text-sm text-muted-foreground">
+          A conta {user?.email ? <strong>{user.email}</strong> : "atual"} ainda nao esta vinculada a
+          um aluno.
+        </p>
+        {linkError && (
+          <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            {linkError}
+          </p>
+        )}
+        <p className="text-sm text-muted-foreground">
+          Peca ao seu professor um novo link de convite e abra o link com esta conta logada.
+        </p>
+        <Button variant="outline" onClick={() => void signOut()}>
+          Sair
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 function ThemeToggleButton() {
