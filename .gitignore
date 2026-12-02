@@ -37,11 +37,3 @@ supabase/.temp/
 *.njsproj
 *.sln
 *.sw?
-
-# Arquivos pessoais / locais (não versionar)
-PROJECT_CONTEXT_FOR_AI.md
-AGENTS.md
-.lovable/
-backup.cmd
-scripts/backup.ps1
-docs/analiseProjeto.md

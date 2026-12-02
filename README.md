@@ -2,7 +2,7 @@
 
 **Um espaço de trabalho para professores de inglês.** O GenGlish reúne alunos, aulas, materiais e finanças em uma aplicação web, para que a rotina de ensino não dependa de planilhas e anotações espalhadas.
 
-> O produto está em desenvolvimento. A área do professor é a prioridade; uma experiência própria para alunos está planejada para uma etapa futura.
+> O produto está em desenvolvimento. A área do professor é o núcleo do sistema, e os alunos têm um portal próprio, acessado por convite do professor.
 
 ## O que já funciona
 
@@ -14,6 +14,7 @@
 - **Materiais:** biblioteca com pastas e subpastas, pesquisa e arquivos em armazenamento privado.
 - **Painel e configurações:** resumo da operação, perfil do professor e preferência de tema claro ou escuro.
 - **Google Calendar e Meet:** conexão opcional para sincronizar aulas e gerar links de reunião.
+- **Área do aluno:** o professor convida o aluno por link, e o aluno acessa as próprias aulas, materiais compartilhados e situação financeira.
 
 ## Tecnologias
 
@@ -73,6 +74,6 @@ Para conectar Calendar e Meet em um projeto Supabase próprio, aplique [`databas
 
 ## Estado do projeto e próximos passos
 
-As telas principais da área do professor já usam dados reais do Supabase. Ainda estão pendentes um fluxo de presença mais completo, sincronização de alterações feitas diretamente no Google Calendar, integração com Google Drive e a área do aluno. A sincronização de aulas com Google é uma tentativa complementar: falhas nela não impedem o salvamento da aula no Supabase.
+As telas principais da área do professor já usam dados reais do Supabase. Ainda estão pendentes um fluxo de presença mais completo, sincronização de alterações feitas diretamente no Google Calendar e integração com Google Drive. A sincronização de aulas com Google é uma tentativa complementar: falhas nela não impedem o salvamento da aula no Supabase.
 
-Para entender as decisões atuais, leia [`PROJECT_CONTEXT_FOR_AI.md`](PROJECT_CONTEXT_FOR_AI.md). O esquema físico em [`database/schema.sql`](database/schema.sql) é a referência para o banco; [`database/CURRENT_SCHEMA_DECISIONS.md`](database/CURRENT_SCHEMA_DECISIONS.md) explica as principais escolhas. Dados de professores e alunos são protegidos por autenticação, políticas de Row Level Security e buckets privados.
+O esquema físico em [`database/schema.sql`](database/schema.sql) é a referência para o banco; [`database/CURRENT_SCHEMA_DECISIONS.md`](database/CURRENT_SCHEMA_DECISIONS.md) explica as principais escolhas. Dados de professores e alunos são protegidos por autenticação, políticas de Row Level Security e buckets privados.
